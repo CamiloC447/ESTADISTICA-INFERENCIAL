@@ -1,0 +1,288 @@
+---
+title: "EP04-respuesta-equipo-09"
+output: html_document
+date: "2026-10-15"
+---
+
+```{r setup, message=FALSE, warning=FALSE}
+# Librerías.
+
+library(dplyr)
+library(rcompanion)
+library(RVAideMemoire)
+library(tidyr)
+
+# Cargar datos.
+  datosP2 <- read.csv2("EP04 Datos.csv")
+```
+
+# **Pregunta 1:**
+### (Pregunta incógnita)
+
+En un evento deportivo, las y los participantes tienen la opción de inscribirse en una carrera de velocidad o en una carrera de resistencia. Las personas se inscribieron en una lista pegada en el fichero a la entrada del recinto. Al cerrar la inscripción, se sabe que, de los 11 hombres y 12 mujeres que participaron, 9 hombres y 4 mujeres prefieren inscribirse en la carrera de velocidad.
+
+¿Tiene relación el sexo de las personas que participan del evento deportivo e inscribirse en la carrera de velocidad o en la carrera de resistencia?
+
+#### **1. Identificación de variables y prueba estadística:**
+* **Sexo:** Variable categórica dicotómica (Masculino o Femenino).
+* **Tipo de carrera:** Variable categórica dicotómica (Velocidad o Resistencia).
+* **Prueba elegida:** Se eligió la prueba exacta de Fisher porque el objetivo es analizar la asociación entre dos variables categóricas dicotómicas medidas sobre una misma muestra pequeña (n = 23), en una tabla de contingencia de 2x2. No es posible aplicar la prueba chi-cuadrado de independencia debido a que no se cumple la condición de contar con al menos 5 observaciones esperadas en cada celda de la tabla (el grupo de hombres en la carrera de resistencia presenta una frecuencia esperada de 4,8 < 5).
+
+#### **2. Hipótesis:**
+* **Ho:** El sexo de las personas que participan en el evento deportivo y el tipo de carrera en la que se inscriben son independientes.
+* **Ha:** El sexo de las personas que participan en el evento deportivo y el tipo de carrera en la que se inscriben están relacionados.
+
+#### **3. Verificación de condiciones:**
+
+* **Variables dicotómicas (tabla de 2x2):** Se cumple, ya que tanto el Sexo como el Tipo de carrera poseen exactamente dos niveles, formando una matriz de contingencia de 2x2.
+* **Frecuencias esperadas:** Al verificar las frecuencias esperadas mediante la prueba chi-cuadrado, se comprueba que una celda tiene un valor esperado menor a 5, confirmando que la prueba que corresponde por tamaño es la de Fisher.
+* **Independencia de las observaciones:**Esta condición no se cumple, el método de recolección de datos no fue aleatorio y no se cumple la independencia entre los participantes, ya que estos se inscribieron en una lista pública pegada a la entrada del recinto, es decir, visible para todos. Al poder observar en qué carrera se inscribieron las personas anteriores, la decisión de cada participante pudo verse influenciada por las elecciones de los demás, por ejemplo, por presión social o por querer competir junto a conocidos.
+
+#### **Propuesta de mejora:**
+Para corregir la falla en la condición de independencia, el registro debería realizarse de forma privada e independiente, por ejemplo, mediante un formulario online individual, impidiendo que los participantes vean las elecciones de otras personas antes de tomar su propia decisión.
+
+```{r}
+  # Construir los datos y la tabla de contingencia
+Sexo <- c(rep("Masculino", 11), rep("Femenino", 12))
+Carrera <- c(rep("Resistencia", 2), rep("Velocidad", 9), rep("Resistencia", 8), rep("Velocidad", 4))
+Carrera <- factor(Carrera, levels = c("Resistencia", "Velocidad"))
+datos <- data.frame(Carrera, Sexo)
+tabla <- xtabs(~ ., datos)
+print(tabla)
+
+# Verificar condición de frecuencias esperadas (>= 5) con la prueba chi-cuadrado
+cat("\nVerificación de frecuencias esperadas (Chi-cuadrado):\n")
+cat("-----------------------------------------------------\n")
+prueba_chi <- chisq.test(tabla)
+print(round(prueba_chi$expected, 1))
+
+# Aplicar la prueba exacta de Fisher a la tabla de contingencia
+fisher_1 <- fisher.test(tabla)
+cat("\n")
+cat("Prueba exacta de Fisher usando la tabla de contingencia\n")
+cat("-------------------------------------------------------\n")
+print(fisher_1)
+
+# Aplicar la prueba exacta de Fisher directamente a las muestras
+fisher_2 <- fisher.test(Sexo, Carrera)
+cat("Prueba exacta de Fisher usando las muestras:\n")
+cat("--------------------------------------------\n")
+print(fisher_2)
+```
+
+Conclusión:
+
+Si bien el resultado de la prueba de Fisher es p = 0,03607, lo cual es < a 0,05,en condiciones normales nos llevaría a rechazar Ho y concluir que sí existe relación entre el sexo y el tipo de carrera elegida, no es posible establecer una conclusión estadística válida sobre la población. Esto se debe a que falla la condición de independencia de las observaciones debido al sesgo en la recolección de los datos, esto aumentando además el riesgo de cometer un error de Tipo I.
+
+# **Pregunta 2:**
+
+Una agencia de marketing desea determinar si hay una diferencia significativa en la efectividad de tres estrategias publicitarias utilizadas para promocionar un nuevo producto. Para ello, se ha recopilado información de personas que fueron expuestas a las tres estrategias publicitarias, registrando si mostraron una aceptación (A) o rechazo (R) a cada una de ellas.
+
+¿Qué puede concluir la agencia de marketing sobre la efectividad de las estrategias publicitarias para promover el nuevo producto?
+
+Indicación: obtengan la muestra de 50 personas del archivo "EP04 Datos.csv", que se adjunta a esta tarea, usando la semilla 154.
+
+#### **1. Identificación de variables y prueba estadística:**
+- **Estrategia publicitaria (variable independiente):** Variable categórica no dicotómica con 3 niveles (estrategia_1, estrategia_2 y estrategia_3).
+
+- **Respuesta de las personas (variable dependiente):** Variable categórica dicotómica (Aceptación [A] o Rechazo [R]).
+
+- **Prueba elegida:** Se eligió la prueba Q de Cochran porque el objetivo es comparar más de dos proporciones relacionadas, es decir pareadas, ya que las 3 estrategias publicitarias se evalúan sobre el mismo grupo de personas, con cada individuo como un bloque, donde la variable de respuesta es dicotómica y la variable independiente es categórica. Además, dado que la prueba ómnibus resulta significativa, se complementa con un procedimiento post hoc mediante la prueba de McNemar por pares con ajuste de Holm para identificar entre cuáles estrategias existen diferencias.
+
+#### **2. Hipótesis:**
+- **Ho:** La proporción de aceptación es la misma en las tres estrategias publicitarias.
+
+- **Ha:** La proporción de aceptación es distinta en al menos una de las estrategias publicitarias.
+
+#### **3. Verificación de condiciones:**
+- **Variable de respuesta dicotómica:** Se cumple, ya que la respuesta ante cada estrategia solo tiene dos resultados posibles, Aceptación (A) o Rechazo (R).
+
+- **Variable independiente categórica:** Se cumple, ya que las estrategias publicitarias corresponden a 3 categorías de tratamiento.
+
+- **Bloques independientes entre sí:** Se cumple, debido a que los bloques, las personas, fueron seleccionados de forma aleatoria obteniendo una muestra de 50 individuos a partir de un total de 1.500, lo que además representa menos del 10% de la población.
+
+- **Tamaño muestral suficiente:** Se cumple, ya que la cantidad de bloques (n = 50) multiplicada por la cantidad de tratamientos (k = 3) es N = 50 x 3 = 150, valor bastante superior al mínimo requerido de 24 observaciones.
+
+```{r}
+# Cargar datos y obtener la muestra aleatoria de 50 personas con semilla 154
+datosP2 <- read.csv2("EP04 Datos.csv")
+set.seed(154)
+datos_anchos <- datosP2 |> sample_n(50)
+
+# Llevar la matriz de datos a formato largo.
+datos_largos <- datos_anchos |> 
+                pivot_longer(c("estrategia_1", "estrategia_2", "estrategia_3"),
+                             names_to = "publicidad", values_to = "respuesta") |>
+                mutate(resultado = ifelse(respuesta == "A", 1, 0)) |>
+                mutate_at(c("id", "publicidad"), as.factor)
+  
+# Definir condiciones y el nivel de significación
+minimo_tamano_muestra <- 24
+alfa <- 0.05
+
+# Calcular el tamaño de la muestra  y realizar la prueba Q de Cochran
+N <- nrow(datos_anchos[, -1]) * ncol(datos_anchos[, -1])
+prueba_qc <- cochran.qtest(resultado ~ publicidad | id,
+                           data = datos_largos, alpha = alfa)
+
+# Mostrar el tamaño de la muestra y el resultado de la prueba global
+cat("Prueba ómnibus:\n")
+cat("==============\n")
+cat("Tamaño de la muestra (n * k):", N, "")
+cat(ifelse(N >= minimo_tamano_muestra, ">= ", "< "))
+cat(minimo_tamano_muestra, "\n")
+cat("\nResultado de la prueba Q de Cochran:\n")
+cat("-----------------------------------\n")
+print(prueba_qc)
+
+# Procedimiento post-hoc con prueba de McNemar y ajuste de Holm ya que se rechazó la hipótesis nula.
+cat("\nProcedimiento post-hoc (Prueba de McNemar con ajuste de Holm):\n")
+cat("-------------------------------------------------------------\n")
+post_hoc <- pairwiseMcnemar(resultado ~ publicidad | id,
+                            data = datos_largos,
+                            test = "mcnemar",
+                            correct = FALSE,
+                            method = "holm")
+print(post_hoc)
+```
+
+#### **Conclusión:**
+El resultado de la prueba Q de Cochran entrega un valor p = 0,007112, el cual es menor al nivel de significación alpha = 0,05. Por lo tanto, se rechaza Ho en favor de Ha y se concluye que existe evidencia significativa de que la efectividad de las estrategias publicitarias no es igual en todas las mediciones.
+
+Al realizar el análisis post hoc mediante la prueba de McNemar con ajuste de Holm, se observa que existen diferencias entre la estrategia 1 y la estrategia 2 p = 0,0128 < 0,05 y entre la estrategia 1 y la estrategia 3, p = 0,0134 < 0,05, mientras que no hay diferencia significativa entre la estrategia 2 y la estrategia 3, p = 0,8474 > 0,05. En consecuencia, la agencia de marketing puede concluir que las estrategias 2 y 3 son significativamente más efectivas que la estrategia 1 para promocionar el nuevo producto, teniendo ambas un rendimiento similar entre sí.
+
+# **Pregunta Nº3:**
+Una investigación reciente en un laboratorio de Kanto se enfocó en analizar el efecto de una nueva técnica de entrenamiento en el rendimiento del ataque inicial de criaturas Pokémon. Para ello, se seleccionaron aleatoriamente 25 criaturas y registró su poder de ataque inicial. Luego, a este grupo se les sometió al entrenamiento nuevo y, al finalizar, se les registró nuevamente los niveles de ataque inicial. Los resultados se presentan a continuación:
+
+- 2 criaturas tenían un nivel bajo de ataque antes y después del entrenamiento.
+- 8 criaturas con nivel bajo de ataque inicial mostraron un aumento en su ataque después del entrenamiento.
+- 12 criaturas mantuvieron un alto nivel de ataque antes y después del entrenamiento.
+- 3 criaturas mostraron un nivel alto de ataque inicial, pero se redujo después del entrenamiento.
+
+¿Hay evidencia de que el nuevo entrenamiento tiene un efecto significativo en el rendimiento del ataque inicial de las criaturas Pokémon?
+
+#### **1. Identificación de variables y prueba estadística:**
+- **Momento de medición (variable independiente):** Variable categórica dicotómica (Antes o Después del entrenamiento).
+
+- **Nivel de ataque inicial (variable de respuesta):** Variable categórica dicotómica (Bajo o Alto).
+
+- **Prueba elegida:** Se eligió la prueba de McNemar porque el objetivo es comparar dos proporciones relacionadas, ya que el nivel de ataque se registra antes y después del entrenamiento en las mismas 25 criaturas. Además, Las mediciones de una misma criatura son pareadas, no independientes.
+
+#### **2. Hipótesis:**
+- **Ho:** Los cambios de nivel bajo a alto son tan frecuentes como los cambios de alto a bajo, por lo tanto, la proporción de criaturas con nivel alto es la misma antes y después del entrenamiento.
+
+- **Ha:** Los cambios de nivel bajo a alto y de alto a bajo no son igualmente frecuentes, por lo tanto, la proporción de criaturas con nivel alto es distinta antes y después del entrenamiento.
+
+#### **3. Verificación de condiciones:**
+- **Variable de respuesta dicotómica:** Se cumple, ya que el nivel de ataque solo tiene dos resultados posibles, bajo o alto.
+
+- **Datos pareados:** Se cumple, debido a que se evalúan las mismas 25 criaturas en dos momentos, antes y después del entrenamiento. Cada criatura constituye un par de observaciones.
+
+- **Pares independientes entre sí:** Se asume que las mediciones de una criatura no influyen en las de otra. El enunciado indica una selección aleatoria, pero no describe posibles interacciones durante el entrenamiento. La dependencia dentro de cada par es esperada y no incumple esta condición.
+
+- **Cantidad de cambios suficiente para la aproximación:** Se registran 8 cambios de bajo a alto y 3 de alto a bajo, por lo que b + c = 8 + 3 = 11 > 10. Las 2 criaturas que permanecen en bajo y las 12 que permanecen en alto son concordantes y no intervienen en el estadístico. Aunque la lectura menciona la recomendación tradicional de una alternativa exacta con pocos cambios, luego la matiza y desarrolla la versión sin corrección, que se aplica aquí.
+
+```{r}
+# Construir las muestras pareadas respetando los cuatro grupos del enunciado
+antes <- c(rep("Bajo", 2), rep("Bajo", 8),
+           rep("Alto", 3), rep("Alto", 12))
+despues <- c(rep("Bajo", 2), rep("Alto", 8),
+             rep("Bajo", 3), rep("Alto", 12))
+antes <- factor(antes, levels = c("Bajo", "Alto"))
+despues <- factor(despues, levels = c("Bajo", "Alto"))
+
+# Mostrar la tabla: filas = antes, columnas = después
+tabla_p3 <- table(Antes = antes, Despues = despues)
+cat("Tabla de contingencia:\n")
+cat("-----------------------\n")
+print(tabla_p3)
+
+# Verificar la cantidad de cambios y definir el nivel de significación
+b <- tabla_p3["Bajo", "Alto"]
+c <- tabla_p3["Alto", "Bajo"]
+alfa <- 0.05
+cat("\nCantidad de cambios (b + c):", b + c, "\n")
+cat("¿Se cumple b + c > 10?:", b + c > 10, "\n")
+
+# Aplicar McNemar sin corrección.
+prueba_p3 <- mcnemar.test(tabla_p3, correct = FALSE)
+cat("\nPrueba de McNemar usando la tabla de contingencia:\n")
+cat("--------------------------------------------------\n")
+print(prueba_p3)
+
+# La prueba también se puede aplicar directamente a las muestras pareadas
+prueba_p3_muestras <- mcnemar.test(antes, despues, correct = FALSE)
+cat("\nPrueba de McNemar usando directamente las muestras:\n")
+cat("---------------------------------------------------\n")
+print(prueba_p3_muestras)
+```
+
+#### **Conclusión:**
+El resultado de la prueba de McNemar sin corrección de continuidad entrega un estadístico chi-cuadrado = 2,2727, con 1 grado de libertad y un valor p = 0,1317, el cual es mayor al nivel de significación alpha = 0,05. Por lo tanto, no se rechaza Ho y no existe evidencia suficiente para concluir que la proporción de criaturas con nivel alto de ataque inicial cambió significativamente después del entrenamiento.
+
+# Pregunta Nº4:
+Un supermercado está interesado en determinar si la distribución de la clientela que prefieren pagar con diferentes métodos de pago es la misma en dos sucursales que están ubicadas en zonas de la ciudad con situación socioeconómica dispares (sucursal LC3 y sucursal LP2). Se seleccionaron aleatoriamente 32 personas de cada sucursal y se registró el método de pago utilizado por cada una. Se registraron que 6 personas pagaron con efectivo, 4 con tarjeta de crédito y 22 con tarjeta de débito en la sucursal LC3, mientras que 10 personas pagaron con efectivo, 14 con tarjeta de crédito y 8 con tarjeta de débito en la sucursal LP2.
+
+¿Existe evidencia de que la proporción de clientes y clientas que prefieren pagar con diferentes métodos de pago sea la misma en ambas sucursales?
+
+#### **1. Identificación de variables y prueba estadística:**
+* **Sucursales:** Corresponden a categoricas Dictomicas (LP2 Y LC3).
+* **Metodos de pago:** Corresponden a categoricas no Dictomicas (Efectivo, tarjeta de credito, tarjeta de debido).
+* **Prueba elegida:** Chi-Cuadrado de homogeneidad, debido a que se busca determinar si la distribución de la clientela que prefiere pagar con diferentes metodos de pago es la misma en dos sucursales distintas, tiene una variable categorica dictomica, la variable de respuesta es categorica no Dictomica, los datos son independientes entre si (seleccionados de forma aleatoria por sucursal), y en cada grupo hay al menos 5 observaciones.
+
+#### **2. Hipótesis:**
+* **H0:** Las poblaciones por sucursal tienen las mismas proporciones con respecto a cada metodo de pago.
+* **Ha:** Las poblaciones por sucursal tienen al menos una proporcion distinta con respecto al medio de pago.
+
+#### **3. Verificación de condiciones:**
+* **Independencia en las observaciones:** Se cumple debido a que los datos son seleccionados de forma aleatoria por sucursal.
+
+* **Frecuencias esperadas:** Las frecuencias esperadas superan el valor de 5, por lo tanto, tambien se cumple está condición.
+
+```{r}
+# Primero se crean las tablas de contingencia.
+  LC3 <- c(6, 4, 22)
+  LP2 <- c(10, 14, 8)
+  tabla <- as.table(rbind(LC3, LP2))
+  
+  dimnames(tabla) <- list(sucursal = c("LC3", "LP2"),
+                          metodo_pago = c("Efectivo", "Tarjeta de crédito", "Tarjeta de débito"))
+  
+  # Luego se definen las condiciones
+  minima_frec_esperada <- 5
+  alfa <- 0.05
+  
+  # Se obtienen las frecuencias esperadas
+  sumas_filas <- apply(tabla, 1, sum)
+  sumas_columnas <- apply(tabla, 2, sum)
+  suma_total <- sum(tabla)
+  
+  esperadas <- outer(sumas_filas, sumas_columnas, "*") / suma_total
+  esperadas <- round(esperadas, 1)
+  
+  dimnames(esperadas) <- list(sucursal = c("LC3", "LP2"),
+                              metodo_pago = c("Efectivo", "Tarjeta de crédito", "Tarjeta de débito"))
+  
+  # Se hace la prueba de chi-cuadrado
+  prueba <- chisq.test(tabla)
+  
+  # Se muestra la tabla resultante
+  cat("Tabla de contingencia:\n")
+  cat("---------------------\n")
+  print(tabla)
+  
+  # Mostrar las frecuencias esperadas y si hay grupos que no cumplen con el mínimo esperado
+  cat("\nFrecuencias esperadas:\n")
+  cat("---------------------\n")
+  print(esperadas)
+  cat("Frecuencias esperadas bajo", minima_frec_esperada, ":", sum(esperadas < minima_frec_esperada), "\n")
+  
+  # Por ultimo, se muestra el resultado de la prueba
+  cat("\nResultado de la prueba chi-cuadrado de homogeneidad:\n")
+  cat("---------------------------------------------------\n") 
+  print(prueba)
+
+```
+
+#### **Conclusión:**
+El resultado que entrega la prueba de Chi-Cuadrado corresponde a p-value = 0.001438, lo cual es un valor menor al de significancia (0,05). Por lo tanto, se rechaza H0 en favor de la Ha, dando a entender que existe evidencia suficiente para afirmar que las poblaciones por sucursal tienen al menos una proporción distinta con respecto al medio de pago.

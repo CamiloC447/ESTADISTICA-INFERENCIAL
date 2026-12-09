@@ -1,0 +1,354 @@
+---
+title: "EP02-final-equipo-2"
+output: html_document
+date: "2026-10-02"
+---
+
+# Objetivo:
+
+Para cada pregunta, analizarla: qué variable la responde, qué grupos intervienen, sobre qué parámetro se infiere y con qué valor de referencia. Con ese análisis, proponer una hipótesis nula y una alternativa, elegir la prueba con que se van a contrastar, verificar sus condiciones y concluir.
+
+# Preparación de los datos y nivel de significación
+
+```{r}
+# Librería para los gráficos.
+library(ggplot2)
+
+# Lectura de los datos (el archivo usa ";" como separador y "," como decimal).
+datos <- read.csv2("EP02-Datos.csv")
+table(datos$Zona)
+
+# Subconjuntos por zona, que se usan en las preguntas.
+centro_norte <- subset(datos, Zona == "Centro-Norte")
+centro_sur   <- subset(datos, Zona == "Centro-Sur")
+sur          <- subset(datos, Zona == "Sur")
+
+# Nivel de significación: elegimos alfa = 0.05 (95% de confianza) para las cuatro preguntas. Este valor es la
+# probabilidad máxima que aceptamos de cometer un error de tipo I, es decir, rechazar una hipótesis nula que es
+# verdadera, y lo fijamos antes de ver los resultados para que la decisión no dependa de ellos.
+
+# En este contexto, un error de tipo I significaría afirmar que existe una diferencia entre zonas o un efecto del
+# programa de entrenamiento que en realidad no existe, lo que podría llevar a decisiones poco fundadas sobre el
+# programa. Es una consecuencia de costo moderado, que además puede corregirse con nuevos datos, por lo que no se
+# justifica un nivel más exigente como 0.01. Además, las muestras son de tamaño moderado
+# (32 a 35 atletas por grupo), y un alfa de 0.01 reduciría el poder de las pruebas, aumentando la probabilidad de
+# error de tipo II (no detectar diferencias que sí existen). En el otro extremo, un alfa de 0.10 permitiría demasiados
+# falsos positivos.
+
+# Por último, 0.05 es el valor convencional en la disciplina, lo que facilita comparar nuestras conclusiones con las de
+# otros estudios, y como las cuatro preguntas tienen consecuencias y tamaños de muestra similares, usamos el mismo
+# alfa en todas.
+alfa <- 0.05
+```
+
+# Preguntas:
+
+1. ¿Es posible afirmar que, antes del entrenamiento, la diferencia entre el tiempo medio de los atletas de la zona Centro-Norte y el de los de la zona Sur es distinta de 0,50 segundos?
+
+```{r}
+# Análisis: Zona, Previo
+
+# Previo: La variable que responde la pregunta es el tiempo (en segundos) que un atleta tarda en los 100 metros antes
+# del entrenamiento. Es una variable cuantitativa continua y viene directamente en los datos, por lo que no es
+# necesario construirla. Posterior no interviene en esta pregunta.
+
+# Zona: Esta variable es categórica nominal, ya que no existe un orden o una jerarquía entre las zonas, y define los
+# grupos que se comparan: Centro-Norte (34 atletas) y Sur (35 atletas); solo se usan 2 de sus 3 niveles. Las
+# observaciones de ambos grupos son independientes (no pareadas), porque cada atleta pertenece a una sola zona y
+# aparece una sola vez, de modo que ningún atleta de una zona se empareja con uno de la otra.
+
+# El parámetro que vamos a inferir es la diferencia entre los tiempos medios poblacionales previos de ambas zonas
+# (mu_CN - mu_S), que estimamos con la diferencia de las medias muestrales, y el valor de referencia es 0.50
+# segundos. Como el enunciado pregunta si la diferencia es "distinta de" 0.50, sin indicar una dirección, el
+# contraste es bilateral (de dos colas).
+
+# Hipótesis:
+
+# la hipótesis nula plantea que no existe una diferencia entre los tiempos medios previos de los atletas
+# de Centro-Norte y de Sur distinta de 0.50 segundos (es decir, la diferencia entre ambos tiempos medios es igual a
+# 0.50 segundos), mientras que la alternativa plantea que la diferencia entre ambos tiempos medios es distinta de 0.50
+# segundos. En símbolos:
+
+# H0: mu_CN - mu_S = 0.50
+# HA: mu_CN - mu_S != 0.50
+
+# donde mu_CN es el tiempo medio previo (en segundos) de la población de atletas de la zona Centro-Norte y mu_S es el
+# tiempo medio previo (en segundos) de la población de atletas de la zona Sur.
+
+# Prueba elegida: Elegimos la prueba t de Welch para la diferencia de dos medias de muestras independientes, con
+# diferencia nula 0.50. Como se compara una cantidad numérica (tiempos) entre dos grupos, no corresponde una prueba de
+# proporciones. Usamos t y no z porque desconocemos las desviaciones estándar poblacionales y las estimamos con las
+# muestras, y usamos la versión para muestras independientes porque los grupos no están pareados. Entre las pruebas t
+# para dos muestras independientes, elegimos la de Welch porque no exige que las varianzas de ambos grupos sean
+# iguales, una condición adicional que no tendríamos cómo asegurar y que con esta prueba no es necesario verificar.
+
+# Condiciones: Para usar esta prueba se deben cumplir dos condiciones.
+
+# 1. Independencia: los atletas de cada grupo son distintos y asumimos que fueron seleccionados al azar y que cada
+# muestra es menor al 10% de su población, por lo que las observaciones son independientes dentro de cada grupo y
+# entre grupos.
+
+# 2. Normalidad: el tiempo previo debe provenir de una población aproximadamente normal en cada grupo. La revisamos
+# con un gráfico Q-Q para cada grupo y, como apoyo, con la prueba de Shapiro-Wilk (H0: los datos provienen de una
+# población normal).
+ggplot(rbind(centro_norte, sur), aes(sample = Previo)) +
+  geom_qq() +
+  geom_qq_line() +
+  facet_wrap(~ Zona) +
+  labs(x = "Cuantiles teóricos", y = "Tiempo previo (s)")
+
+shapiro.test(centro_norte$Previo)
+shapiro.test(sur$Previo)
+# En ambos gráficos Q-Q los puntos siguen de cerca la recta, sin valores muy alejados, y Shapiro-Wilk no rechaza la
+# normalidad en ninguno de los dos grupos (p > 0.05). Como no hay evidencia en contra de la normalidad, damos por
+# cumplida la condición.
+
+# La prueba: Con x = Centro-Norte e y = Sur, la diferencia contrastada es mu_CN - mu_S, con valor nulo mu = 0.50 y
+# alternativa bilateral. Con var.equal = FALSE se aplica la prueba de Welch. El nivel de confianza es 1 - alfa.
+t.test(x = centro_norte$Previo,
+       y = sur$Previo,
+       paired = FALSE,
+       alternative = "two.sided",
+       mu = 0.50,
+       var.equal = FALSE,
+       conf.level = 1 - alfa)
+
+# Conclusión: Con un nivel de significación de 0.05, la prueba t de Welch entrega t = -3.13 con 66.95 grados de
+# libertad y p = 0.0026. Como p < alfa, se rechaza H0 en favor de HA. El intervalo de confianza de 95% para la
+# diferencia mu_CN - mu_S es (0.006; 0.391) segundos, que no contiene el valor 0.50, lo que es coherente con la
+# decisión. En el contexto del problema, hay evidencia suficiente para afirmar que, antes del entrenamiento, la
+# diferencia entre el tiempo medio de los atletas de Centro-Norte y el de los de Sur es distinta de 0.50 segundos; con
+# 95% de confianza, es menor que 0.50 segundos (en la muestra, Centro-Norte tarda en promedio 0.198 segundos más que
+# Sur).
+```
+
+
+2. ¿Sugieren los datos que, en promedio, los atletas de la zona Centro-Norte mejoran su marca en menos de 0,32 segundos tras el entrenamiento?
+
+```{r}
+# Análisis: Zona, Previo, Posterior
+
+# Previo y Posterior: Estas variables representan el tiempo (en segundos) que un atleta tarda en los 100 metros antes y
+# después del entrenamiento, y son cuantitativas continuas. La variable que responde la pregunta no viene en los
+# datos, sino que se obtiene a partir de ellas: la mejora de cada atleta, d = Previo - Posterior. Como un menor tiempo
+# es una mejor marca, la mejora se calcula restando en ese orden, de modo que un d positivo indica que el atleta
+# mejoró. La mejora también es una variable cuantitativa continua.
+
+# Zona: Esta variable es categórica nominal, ya que no existe un orden o una jerarquía entre las zonas, y aquí solo se
+# usa para seleccionar el nivel Centro-Norte (34 atletas). Cada uno de estos atletas fue medido dos veces, antes y
+# después del entrenamiento, por lo que las observaciones son pareadas: Previo y Posterior corresponden al mismo
+# atleta y no son independientes entre sí.
+
+# El parámetro que vamos a inferir es la media poblacional de las diferencias, mu_d = mu_Previo - mu_Posterior, es
+# decir, la mejora media de los atletas de Centro-Norte, que estimamos con la media muestral de las diferencias. El
+# valor de referencia es 0.32 segundos. Como el enunciado pregunta si mejoran "en menos de" 0.32 segundos, la mejora
+# media se compara con el valor de referencia en una dirección, por lo que el contraste es unilateral inferior (de
+# una cola).
+
+# Hipótesis:
+
+# la hipótesis nula plantea que no existe una mejora media de la marca de los atletas de Centro-Norte
+# menor que 0.32 segundos tras el entrenamiento (es decir, la mejora media es igual a 0.32 segundos), mientras que la
+# alternativa plantea que la mejora media es menor que 0.32 segundos.
+
+# H0: mu_d = 0.32
+# HA: mu_d < 0.32
+
+# donde mu_d = mu_Previo - mu_Posterior es la media poblacional (en segundos) de la diferencia entre el tiempo previo
+# y el tiempo posterior de los atletas de la zona Centro-Norte.
+
+# Prueba elegida: Elegimos la prueba t de Student para muestras pareadas (equivalente a una prueba t de una muestra
+# sobre las diferencias), unilateral inferior. Como los datos son pareados, ya que se mide al mismo atleta dos veces,
+# no corresponde la prueba t para dos muestras independientes (Welch), que ignoraría la relación entre el Previo y el
+# Posterior de cada atleta. Usamos t y no z porque desconocemos la desviación estándar poblacional de las diferencias
+# y la estimamos con la muestra.
+
+# Condiciones: Para usar esta prueba se deben cumplir dos condiciones.
+
+# 1. Independencia: las diferencias de atletas distintos son independientes entre sí, porque asumimos que los
+# atletas fueron seleccionados al azar y que la muestra es menor al 10% de la población. Las dos mediciones de un mismo
+# atleta no son independientes, pero justamente por eso trabajamos con las diferencias.
+
+# 2. Normalidad: las diferencias deben provenir de una población aproximadamente normal (no se exige normalidad de
+# Previo ni de Posterior por separado). La revisamos con un gráfico Q-Q y, como apoyo, con la prueba de
+# Shapiro-Wilk.
+mejora_cn <- centro_norte$Previo - centro_norte$Posterior
+
+ggplot(data.frame(mejora = mejora_cn), aes(sample = mejora)) +
+  geom_qq() +
+  geom_qq_line() +
+  labs(x = "Cuantiles teóricos", y = "Mejora, Previo - Posterior (s)")
+
+shapiro.test(mejora_cn)
+# La mayoría de los puntos del Q-Q sigue la recta, aunque hay un par de valores en los extremos algo alejados de ella
+# (uno en particular, más alto que el resto). Sin embargo, Shapiro-Wilk no rechaza la normalidad (p > 0.05). Como la
+# evidencia no basta para descartarla, consideramos la condición aceptablemente cumplida, con la cautela de que la
+# desviación observada es leve y de que, con 34 observaciones, la prueba t es razonablemente robusta.
+
+# La prueba: Con paired = TRUE se contrasta la media de x - y = Previo - Posterior, con valor nulo mu = 0.32 y
+# alternativa "less" (mu_d < 0.32). El nivel de confianza es 1 - alfa.
+t.test(x = centro_norte$Previo,
+       y = centro_norte$Posterior,
+       paired = TRUE,
+       alternative = "less",
+       mu = 0.32,
+       conf.level = 1 - alfa)
+
+# Conclusión: Con un nivel de significación de 0.05, la prueba t pareada entrega t = -0.50 con 33 grados de libertad
+# y p = 0.309. Como p > alfa, no se rechaza H0. El intervalo de confianza unilateral de 95% para mu_d es
+# (-Inf; 0.344) segundos, que contiene el valor 0.32, lo que es coherente con la decisión. En el contexto del
+# problema, los datos no entregan evidencia suficiente para afirmar que los atletas de Centro-Norte mejoran su marca,
+# en promedio, en menos de 0.32 segundos tras el entrenamiento. La mejora media observada en la muestra es de 0.310
+# segundos, pero su diferencia con 0.32 es compatible con la variación esperable por azar. Cabe destacar que no
+# rechazar H0 no demuestra que la mejora sea exactamente 0.32 segundos.
+```
+
+3. El programa cree que el tiempo medio de los atletas de la zona Centro-Norte tras los seis meses de entrenamiento es menor que 12,05 segundos. ¿Soportan los datos esta afirmación?
+
+```{r}
+# Análisis: Zona, Posterior
+
+# Posterior: La variable que responde la pregunta es el tiempo (en segundos) que un atleta tarda en los 100 metros
+# después de los seis meses de entrenamiento. Es una variable cuantitativa continua y viene directamente en los
+# datos. Previo no interviene en esta pregunta.
+
+# Zona: Esta variable es categórica nominal, ya que no existe un orden o una jerarquía entre las zonas, y aquí solo se
+# usa para seleccionar el nivel Centro-Norte (34 atletas). Se trata de una única muestra: no hay pareamiento ni
+# comparación entre grupos, ya que cada atleta aporta un solo valor y la muestra se compara con un valor fijo.
+
+# El parámetro que vamos a inferir es la media poblacional del tiempo posterior de los atletas de Centro-Norte,
+# mu_Posterior, que estimamos con la media muestral, y el valor de referencia es 12.05 segundos. La creencia del
+# programa es que este tiempo medio es "menor que" 12.05, por lo que el contraste es unilateral inferior (de una
+# cola). Esta afirmación se plantea como hipótesis alternativa, porque los datos solo pueden "soportarla" si se
+# rechaza la hipótesis nula.
+
+# Hipótesis:
+
+# la hipótesis nula plantea que no existe un tiempo medio de los atletas de Centro-Norte, tras los seis
+# meses de entrenamiento, menor que 12.05 segundos (es decir, el tiempo medio es igual a 12.05 segundos), mientras
+# que la alternativa plantea que el tiempo medio es menor que 12.05 segundos.
+
+# H0: mu_Posterior = 12.05
+# HA: mu_Posterior < 12.05
+
+# donde mu_Posterior es el tiempo medio poblacional (en segundos) de los atletas de la zona Centro-Norte tras el
+# entrenamiento.
+
+# Prueba elegida: Elegimos la prueba t de Student para una muestra, unilateral inferior. Como hay un solo grupo
+# comparado con un valor de referencia, no corresponden las pruebas para dos muestras. Usamos t y no z porque
+# desconocemos la desviación estándar poblacional y la estimamos con la muestra.
+
+# Condiciones: Para usar esta prueba se deben cumplir dos condiciones.
+
+# 1. Independencia: cada atleta aporta una sola observación y asumimos que fueron seleccionados al azar y que la
+# muestra es menor al 10% de la población, por lo que las observaciones son independientes.
+
+# 2. Normalidad: el tiempo posterior debe provenir de una población aproximadamente normal. La revisamos con un
+# gráfico Q-Q y, como apoyo, con la prueba de Shapiro-Wilk.
+ggplot(centro_norte, aes(sample = Posterior)) +
+  geom_qq() +
+  geom_qq_line() +
+  labs(x = "Cuantiles teóricos", y = "Tiempo posterior (s)")
+
+shapiro.test(centro_norte$Posterior)
+# Los puntos del Q-Q siguen de cerca la recta, sin valores marcadamente alejados, y Shapiro-Wilk no rechaza la
+# normalidad (p > 0.05). Como no hay evidencia en contra de la normalidad, damos por cumplida la condición.
+
+# La prueba: Con valor nulo mu = 12.05 y alternativa "less" (mu_Posterior < 12.05). El nivel de confianza es 1 - alfa.
+t.test(x = centro_norte$Posterior,
+       alternative = "less",
+       mu = 12.05,
+       conf.level = 1 - alfa)
+
+# Conclusión: Con un nivel de significación de 0.05, la prueba t de una muestra entrega t = -0.16 con 33 grados de
+# libertad y p = 0.437. Como p > alfa, no se rechaza H0. El intervalo de confianza unilateral de 95% para
+# mu_Posterior es (-Inf; 12.151) segundos, que contiene el valor 12.05, lo que es coherente con la decisión. En el
+# contexto del problema, los datos no soportan la afirmación del programa: no hay evidencia suficiente para concluir
+# que el tiempo medio de los atletas de Centro-Norte tras el entrenamiento sea menor que 12.05 segundos. La media
+# muestral es de 12.039 segundos, pero su diferencia con 12.05 es compatible con la variación esperable por azar.
+```
+
+4. ¿Es distinta la proporción de atletas que mejoraron su marca en al menos 0,37 segundos entre las zonas Centro-Sur y Centro-Norte?
+
+```{r}
+# Análisis: Zona, Previo, Posterior
+
+# Previo y Posterior: Estas variables representan el tiempo (en segundos) que un atleta tarda en los 100 metros antes y
+# después del entrenamiento, y son cuantitativas continuas. La variable que responde la pregunta no viene en los
+# datos y se obtiene en dos pasos: primero se calcula la mejora d = Previo - Posterior (un menor tiempo es una mejor
+# marca, por lo que un d positivo indica que el atleta mejoró) y luego se clasifica a cada atleta como "éxito" si
+# d >= 0.37 o "fracaso" si d < 0.37. El resultado es una variable categórica dicotómica. El valor 0.37 es solo el
+# umbral que define el éxito, no el valor de referencia de la prueba.
+
+# Zona: Esta variable es categórica nominal, ya que no existe un orden o una jerarquía entre las zonas, y define los
+# grupos que se comparan: Centro-Sur (32 atletas) y Centro-Norte (34 atletas). Las observaciones de ambos grupos son
+# independientes, porque cada atleta pertenece a una sola zona y aparece una sola vez.
+
+# El parámetro que vamos a inferir es la diferencia entre las proporciones poblacionales de éxito, p_CS - p_CN, que
+# estimamos con la diferencia de las proporciones muestrales. El valor de referencia es 0, que corresponde a la
+# ausencia de diferencia entre las proporciones. Como el enunciado pregunta si la proporción "es distinta", sin
+# indicar una dirección, el contraste es bilateral (de dos colas).
+
+# Hipótesis:
+
+# la hipótesis nula plantea que no existe una diferencia entre las proporciones de atletas que mejoraron
+# su marca en al menos 0.37 segundos en las zonas Centro-Sur y Centro-Norte (es decir, ambas proporciones son
+# iguales), mientras que la alternativa plantea que esas proporciones son distintas. 
+# H0: p_CS - p_CN = 0   (equivale a p_CS = p_CN)
+# HA: p_CS - p_CN != 0  (equivale a p_CS != p_CN)
+
+# donde p_CS es la proporción poblacional de atletas de la zona Centro-Sur que mejoraron su marca en al menos 0.37
+# segundos y p_CN es la proporción poblacional equivalente en la zona Centro-Norte.
+
+# Prueba elegida: Elegimos la prueba z para la diferencia de dos proporciones, con el método de Wilson. Como la
+# variable es dicotómica (éxito o fracaso) y los parámetros son proporciones, no corresponden las pruebas t para
+# medias. Entre los métodos para proporciones, elegimos Wilson para el contraste porque la hipótesis nula afirma que
+# ambas proporciones son iguales; por lo tanto, bajo H0 existe una única proporción común, que se estima con los datos
+# de ambos grupos juntos (proporción combinada) para calcular el error estándar. El método de Wald, en cambio, usa
+# las proporciones de cada muestra por separado en el error estándar, por lo que lo usamos solo para el intervalo de
+# confianza, donde no se supone que las proporciones sean iguales.
+
+# Condiciones: Para usar esta prueba se deben cumplir dos condiciones.
+
+# 1. Independencia: los atletas son distintos entre sí y entre grupos, y asumimos que fueron seleccionados al azar y
+# que cada muestra es menor al 10% de su población.
+
+# 2. Condición de éxito-fracaso: se deben esperar al menos 10 éxitos y 10 fracasos en cada grupo. Para el método de
+# Wilson se calculan con la proporción combinada, y para el intervalo de Wald basta con los éxitos y fracasos
+# observados en cada muestra.
+mejora_cs <- centro_sur$Previo - centro_sur$Posterior
+mejora_cn <- centro_norte$Previo - centro_norte$Posterior
+
+exitos  <- c(sum(mejora_cs >= 0.37), sum(mejora_cn >= 0.37))
+tamanos <- c(nrow(centro_sur), nrow(centro_norte))
+proporcion_combinada <- sum(exitos) / sum(tamanos)
+
+observados <- rbind(exitos_observados   = exitos,
+                    fracasos_observados = tamanos - exitos)
+esperados  <- rbind(exitos_esperados   = tamanos * proporcion_combinada,
+                    fracasos_esperados = tamanos * (1 - proporcion_combinada))
+colnames(observados) <- colnames(esperados) <- c("Centro-Sur", "Centro-Norte")
+observados
+esperados
+# Los éxitos y fracasos observados son al menos 10 en ambos grupos (el menor es 10) y los esperados con la proporción
+# combinada también (el menor es aproximadamente 14.1), por lo que se cumple la condición de éxito-fracaso.
+
+# La prueba: x son los éxitos y n los tamaños de muestra, en el orden Centro-Sur y Centro-Norte, por lo que la
+# diferencia estimada es p_CS - p_CN. Con correct = FALSE (sin corrección de continuidad), el valor p se calcula con
+# la proporción combinada (método de Wilson) y el intervalo de confianza que entrega es el de Wald. prop.test contrasta
+# por defecto la hipótesis nula de igualdad de proporciones (diferencia 0). La alternativa es bilateral y el nivel de
+# confianza es 1 - alfa.
+prop.test(x = exitos,
+          n = tamanos,
+          alternative = "two.sided",
+          conf.level = 1 - alfa,
+          correct = FALSE)
+
+# Conclusión: Con un nivel de significación de 0.05, la muestra tiene 19 éxitos de 32 atletas en Centro-Sur
+# (proporción 0.594) y 10 de 34 en Centro-Norte (proporción 0.294). La prueba entrega z = 2.45 (chi-cuadrado = 6.01
+# con 1 grado de libertad) y p = 0.014. Como p < alfa, se rechaza H0 en favor de HA. El intervalo de confianza de 95%
+# (método de Wald) para p_CS - p_CN es (0.071; 0.529), que no contiene el valor 0, lo que es coherente con la
+# decisión. En el contexto del problema, hay evidencia suficiente para afirmar que la proporción de atletas que
+# mejoran su marca en al menos 0.37 segundos es distinta entre las zonas Centro-Sur y Centro-Norte; con 95% de
+# confianza, es mayor en Centro-Sur (la diferencia estaría entre 7 y 53 puntos porcentuales).
+```

@@ -1,0 +1,456 @@
+---
+title: "EP06-respuesta-equipo9"
+output: html_document
+date: "2026-10-29"
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE, warning = FALSE, message = FALSE)
+library(ggpubr)
+library(pwr)
+library(ggplot2)
+library(tidyr)
+library(dplyr)
+library(dplyr)
+library(car)
+library(rstatix)
+```
+
+# Lectura de datos
+
+```{r leer-datos}
+datos <- read.csv("EP06 Datos.csv")
+head(datos)
+```
+
+# Pregunta 1
+
+Considerando las instancias con 80 o más nodos, ¿hay diferencias entre los tiempos de ejecución de las versiones A y C del algoritmo? Con la semilla 524, saquen 19 instancias para la versión A y 18 instancias para la versión C, todas distintas (muestras independientes). Si sacaron bien la muestra, deberían obtener: A, n = 19 y media 1.914.298; C, n = 18 y media 1.428.074 [ms].
+
+## Analisis en clase
+
+```{r pregunta1}
+# fitrar instancias con 80 o más nodos.
+datos_p1 <- datos |> filter(n.nodos >= 80)
+# asignar seed
+set.seed(524)
+# recortar el pedazo de datos que nos interesa.
+idx_seleccionados_p1 <- sample(seq_len(nrow(datos_p1)), size = 19 + 18, replace = FALSE)
+# definir indices para evitar seleccionar la misma fila en ambos.
+idx_A1 <- idx_seleccionados_p1[1:19]
+idx_C1 <- idx_seleccionados_p1[20:37]
+# tomar solo el tiempo del algoritmo que interesa en cada indice.
+muestra_A1 <- datos_p1[idx_A1, ] |> transmute(instancia, Algoritmo = "A", Tiempo = tiempo.A)
+muestra_C1 <- datos_p1[idx_C1, ] |> transmute(instancia, Algoritmo = "C", Tiempo = tiempo.C)
+# hacer el formato largo de tablas
+muestra_p1<- bind_rows(muestra_A1, muestra_C1)
+muestra_p1$Algoritmo <- factor(muestra_p1$Algoritmo)
+
+# verificación de los datos filtrados
+muestra_p1 |>
+  group_by(Algoritmo) |>
+  summarise(n = n(), media = mean(Tiempo), sd = sd(Tiempo))
+
+# gráficos de exploración (Boxplot y Q-Q Plot)
+
+par(mfrow = c(1, 3))
+boxplot(Tiempo ~ Algoritmo, data = muestra_p1, col = c("skyblue", "salmon"),
+        main = "Distribución de Tiempos", ylab = "Tiempo [ms]", xlab = "Algoritmo")
+
+qqnorm(muestra_p1$Tiempo[muestra_p1$Algoritmo == "A"], main = "Q-Q Normalidad: Versión A")
+qqline(muestra_p1$Tiempo[muestra_p1$Algoritmo == "A"], col = "blue")
+
+qqnorm(muestra_p1$Tiempo[muestra_p1$Algoritmo == "C"], main = "Q-Q Normalidad: Versión C")
+qqline(muestra_p1$Tiempo[muestra_p1$Algoritmo == "C"], col = "red")
+par(mfrow = c(1, 1))
+
+# prueba de normalidad para el algoritmo A
+shapiro_A1 <- shapiro.test(muestra_p1$Tiempo[muestra_p1$Algoritmo == "A"])
+print(shapiro_A1)
+
+# prueba de normalidad para el algoritmo C
+shapiro_C1 <- shapiro.test(muestra_p1$Tiempo[muestra_p1$Algoritmo == "C"])
+print(shapiro_C1)
+
+# prueba de homocedasticidad.
+fligner_p1 <- fligner.test(Tiempo ~ Algoritmo, data = muestra_p1)
+print(fligner_p1)
+```
+
+**CORRECCIONES FINALES**
+
+En el avance 1 mencionamos que era posible comprobar la normalidad de las muestras. En el avance 2, evaluamos este supuesto mediante shapiro.test y obtuvimos, para el algoritmo A, un valor p menor que 0.05. Este resultado nos llevó a rechazar la hipótesis de normalidad para sus tiempos, lo que también se ve respaldado por las desviaciones observadas en las colas del gráfico Q-Q.
+
+Por otra parte, el boxplot sugirió diferencias en la dispersión de los tiempos de los algoritmos, sin embargo, esto por sí solo no es suficiente para afirmarlo. Para evaluar la igualdad de varianzas, como parte de las correcciones finales, aplicamos la prueba de Fligner por su robustez frente a la falta de normalidad. El valor p obtenido fue 0.0002364, lo que es menor a 0.05, por lo que rechazamos la hipótesis de igualdad de varianzas y concluimos que no se cumple el supuesto de homocedasticidad.
+
+Finalmente, en un principio habíamos considerado utilizar la prueba paramétrica t de Student. Sin embargo, debido a los resultados obtenidos en las pruebas, decidimos emplear la alternativa no paramétrica de suma de rangos de Wilcoxon para comparar los tiempos de los algoritmos A y C. Las hipótesis finales propuestas son:
+
+- Ho (hipótesis nula): Las distribuciones de los tiempos de los algoritmos A y C son iguales.
+
+- Ha (hipótesis alternativa): Las distribuciones de los tiempos de los algoritmos A y C son diferentes.
+
+Esta prueba corresponde a muestras independientes, como lo afirma la pregunta.
+
+### Aplicar "Suma de ragos de Wilcoxon"
+
+```{r pregunta1-prueba}
+prueba_wilcoxon <- wilcox.test(Tiempo ~ Algoritmo, data = muestra_p1)
+print(prueba_wilcoxon)
+```
+
+**Conclusión final**
+
+Con un nivel de significancia de 0.05, el resultado de la prueba de la suma de rangos de Wilcoxon nos entrega un p-value de 0.7526. Dado que este valor es bastante superior a nuestro nivel de significancia (p > 0.05), no hay evidencia estadística suficiente para rechazar la hipótesis nula. Por lo tanto, no se puede concluir que haya diferencias significativas en los tiempos de ejecución entre los algoritmos A y C para las instancias con 80 o más nodos.
+
+# Pregunta 2
+
+Considerando las instancias con 70 o más nodos, ¿hay diferencias entre los tiempos de ejecución de las versiones A, B y C del algoritmo? Con la semilla 681, saquen 14 instancias para la versión A, 16 instancias para la versión B y 12 instancias para la versión C, todas distintas (muestras independientes). Si sacaron bien la muestra, deberían obtener: A, n = 14 y media 1.449.031; B, n = 16 y media 1.758.425; C, n = 12 y media 1.220.775 [ms].
+
+## Analisis en clase
+
+```{r pregunta2}
+# muestreo  con semilla 681
+datos_p2 <- datos |> filter(n.nodos >= 70)
+# definir semilla
+set.seed(681)
+# tomar la cantidad de datos de interés
+idx_seleccionados_p2 <- sample(seq_len(nrow(datos_p2)), size = 14 + 16 + 12, replace = FALSE)
+# separar la cantidad respectiva para cada algoritmo
+idx_A2 <- idx_seleccionados_p2[1:14]
+idx_B2 <- idx_seleccionados_p2[15:30]
+idx_C2 <- idx_seleccionados_p2[31:42]
+# separar en tablas de cada algoritmo con sus tiempos
+muestra_A2 <- datos_p2[idx_A2, ] |> transmute(instancia, Algoritmo = "A", Tiempo = tiempo.A)
+muestra_B2 <- datos_p2[idx_B2, ] |> transmute(instancia, Algoritmo = "B", Tiempo = tiempo.B)
+muestra_C2 <- datos_p2[idx_C2, ] |> transmute(instancia, Algoritmo = "C", Tiempo = tiempo.C)
+# hacer el formato ancho de la tabla
+muestra_p2 <- bind_rows(muestra_A2, muestra_B2, muestra_C2)
+muestra_p2$Algoritmo <- factor(muestra_p2$Algoritmo)
+
+# verificacion de los datos filtrados
+muestra_p2 |>
+  group_by(Algoritmo) |>
+  summarise(n = n(), media = mean(Tiempo), sd = sd(Tiempo))
+
+# diagramas de densidad y boxplot comparativo
+g2_box <- ggplot(muestra_p2, aes(x = Algoritmo, y = Tiempo, fill = Algoritmo)) +
+  geom_boxplot(alpha = 0.6) +
+  geom_jitter(width = 0.1, alpha = 0.5) +
+  theme_bw() +
+  labs(title = "Distribución del tiempo de ejecución (A, B y C)", y = "Tiempo [ms]")
+
+g2_qq <- ggplot(muestra_p2, aes(sample = Tiempo, color = Algoritmo)) +
+  stat_qq() +
+  stat_qq_line() +
+  facet_wrap(~ Algoritmo, scales = "free_y") +
+  theme_bw()
+
+print(g2_box)
+print(g2_qq)
+
+# prueba de normalidad para el algoritmo A
+shapiro_A2 <- shapiro.test(muestra_p2$Tiempo[muestra_p2$Algoritmo == "A"])
+print(shapiro_A2)
+
+# prueba de normalidad para el algoritmo B
+shapiro_B2 <- shapiro.test(muestra_p2$Tiempo[muestra_p2$Algoritmo == "B"])
+print(shapiro_B2)
+
+# prueba de normalidad para el algoritmo C
+shapiro_C2 <- shapiro.test(muestra_p2$Tiempo[muestra_p2$Algoritmo == "C"])
+print(shapiro_C2)
+```
+
+**CORRECCIONES EN EL AVANCE 2**
+
+En el avance 1 dijimos que se comprueba normalidad con los gráficos, pero, con los gráficos realizados y el enunciado, sabemos que la independencia de los datos se cumple, sin embargo la normalidad de la muestra A no, ya que obtuvimos un p-value de 0.003323, que es menor que 0.05, por lo tanto, hay que usar la alternativa no paramétrica a ANOVA para muestras independientes, la cual es Kruskal-Wallis. Es por ello que la hipótesis es:
+
+- Ho (hipótesis nula): Las 3 poblaciones tienen las mismas distribuciones de tiempo.
+- Ha (hipótesis alternativa): Una de las 3 poblaciones tiende a tener una distribución mayor o menor que el resto en los tiempos.
+
+# Pregunta 3
+
+Considerando las instancias con 60 o más nodos, ¿hay diferencias entre las mejores soluciones que encuentran las versiones A y C del algoritmo cuando resuelven las mismas instancias? Con la semilla 713, saquen 24 instancias y usen sus resultados con las dos versiones. Si sacaron bien la muestra, deberían obtener: n = 24; A, media 98,03; C, media 97,569 [% del óptimo].
+
+## Analisis en clase
+
+```{r pregunta3}
+# Filtrar instancias con 60 o más nodos
+datos_p3 <- datos |> filter(n.nodos >= 60)
+# Definir semilla y tomar 24 instancias
+set.seed(713)
+idx_seleccionados_p3 <- sample(seq_len(nrow(datos_p3)), size = 24, replace = FALSE)
+# Crear la tabla en formato ancho usando las soluciones (mejor.A y mejor.C) y calcular la diferencia
+muestra_p3 <- datos_p3[idx_seleccionados_p3, ] |>
+  transmute(
+    instancia,
+    mejor.A,
+    mejor.C,
+    diferencia = mejor.A - mejor.C
+  )
+# Verificar datos filtrados
+cat("Media Algoritmo A:", mean(muestra_p3$mejor.A), "\n")
+cat("Media Algoritmo C:", mean(muestra_p3$mejor.C), "\n")
+
+# En muestras apareadas, la exploración crítica se hace sobre las diferencias
+p3_diff_box <- ggplot(muestra_p3, aes(y = diferencia)) +
+  geom_boxplot(fill = "lightblue", width = 0.3) +
+  geom_hline(yintercept = 0, linetype = "dashed", color = "red") +
+  theme_bw() +
+  labs(title = "Diferencias en la calidad de solución (A - C)", y = "Diferencia [% del óptimo]")
+
+p3_diff_qq <- ggplot(muestra_p3, aes(sample = diferencia)) +
+  stat_qq() +
+  stat_qq_line() +
+  theme_bw() +
+  labs(title = "Gráfico Q-Q de las diferencias (A - C)")
+
+print(p3_diff_box)
+print(p3_diff_qq)
+
+# Evaluar la normalidad sobre la diferencia
+shapiro_p3 <- shapiro.test(muestra_p3$diferencia)
+print(shapiro_p3)
+```
+
+**CORRECCIONES EN EL AVANCE 2**
+
+En el avance 1 dijimos que con los gráficos realizados comprobábamos normalidad, nos faltó la prueba explícita y con esta misma (shapiro.test) comprobamos que no se cumple la normalidad, ya que el p-value de 0.007723 es menor que 0.05, además con los gráficos realizados y el enunciado. En este caso, en la prueba paramétrica, hay que usar prueba t de Student para muestras pareadas, pero como no se cumple la normalidad, hay que usar una prueba no paramétrica, la cual es la de Rangos con signo de Wilcoxon. Las hipótesis de esta serían:
+
+- ho: Las distribuciones de las diferencias entre A y C están centradas en cero.
+
+- ha: La distribución de las diferencias entre A y C no está centrada en cero.
+
+# Pregunta 4
+
+Considerando las instancias con 50 o más nodos, ¿hay diferencias entre las mejores soluciones que encuentran las versiones A, B y C del algoritmo cuando resuelven las mismas instancias? Con la semilla 814, saquen 20 instancias y usen sus resultados con las tres versiones. Si sacaron bien la muestra, deberían obtener: n = 20; A, media 97,762; B, media 95,525; C, media 96,954 [% del óptimo].
+
+## Analisis en clase
+
+```{r pregunta4}
+# Filtrar instancias con 50 o más nodos
+datos_p4 <- datos |> filter(n.nodos >= 50)
+# Muestreo con semilla 814 (20 instancias evaluadas en las 3 versiones)
+set.seed(814)
+idx_p4 <- sample(seq_len(nrow(datos_p4)), size = 20, replace = FALSE)
+muestra_p4_ancha <- datos_p4[idx_p4, ] |> select(instancia, mejor.A, mejor.B, mejor.C)
+# formato ancho
+muestra_p4_larga <- muestra_p4_ancha |>
+  pivot_longer(
+    cols = c(mejor.A, mejor.B, mejor.C),
+    names_to = "Algoritmo",
+    values_to = "Calidad"
+  ) |>
+  mutate(
+    Algoritmo = factor(gsub("mejor.", "", Algoritmo)),
+    instancia = factor(instancia)
+  )
+# Verificación de los datos filtrados
+muestra_p4_larga |>
+  group_by(Algoritmo) |>
+  summarise(n = n(), media = mean(Calidad), sd = sd(Calidad))
+
+# Gráficos Q-Q de las diferencias entre pares
+diff_AB <- muestra_p4_ancha$mejor.A - muestra_p4_ancha$mejor.B
+diff_AC <- muestra_p4_ancha$mejor.A - muestra_p4_ancha$mejor.C
+diff_BC <- muestra_p4_ancha$mejor.B - muestra_p4_ancha$mejor.C
+
+par(mfrow = c(1, 3))
+qqnorm(diff_AB, main = "Q-Q A - B"); qqline(diff_AB)
+qqnorm(diff_AC, main = "Q-Q A - C"); qqline(diff_AC)
+qqnorm(diff_BC, main = "Q-Q B - C"); qqline(diff_BC)
+par(mfrow = c(1, 1))
+
+shapiro_AB <- shapiro.test(diff_AB)
+shapiro_AC <- shapiro.test(diff_AC)
+shapiro_BC <- shapiro.test(diff_BC)
+
+print(shapiro_AB)
+print(shapiro_AC)
+print(shapiro_BC)
+```
+
+**CORRECCIONES EN EL AVANCE 2**
+
+Con los gráficos realizados podemos ver que la normalidad de la diferencia AC es ligeramente menor que 0.05, por lo tanto, no se cumple la normalidad. Si se hubiera cumplido, falta comprobar la esfericidad, tomada como suposición. La prueba paramétrica que queremos usar es ANOVA de una vía para muestras correlacionadas, como no cumple normalidad, se usa la alternativa no paramétrica para esta prueba, que es la de Friedman. Las hipótesis serían:
+
+- H0 (hipótesis nula): Las distribuciones de la calidad de la solución (porcentaje respecto al óptimo) son iguales para los algoritmos A, B y C al resolver las mismas instancias.
+
+- HA (hipótesis alternativa): Al menos uno de los algoritmos (A, B o C) presenta una distribución de calidad de solución distinta a los demás.
+
+### Aplicar prueba de Friedman
+
+```{r pregunta4-prueba}
+prueba_friedman <- friedman.test(Calidad ~ Algoritmo | instancia, data = muestra_p4_larga)
+print(prueba_friedman)
+```
+
+**Conclusiones**
+
+Con un nivel de significancia de 0.05, y un p-value de 0.01925 en la prueba de Friedman, como este mismo es mayor que el nivel de significancia (p < 0.05), se rechaza la hipótesis nula (H0). Por lo tanto, existe evidencia estadística suficiente para concluir que hay diferencias significativas en la calidad de las soluciones encontradas (% (del óptimo) entre al menos dos de los algoritmos (A, B y C) al resolver las mismas instancias con 50 o más nodos.
+
+```{r pregunta4-posthoc}
+pairwise.wilcox.test(muestra_p4_larga$Calidad, muestra_p4_larga$Algoritmo, paired = TRUE, p.adjust.method = "holm")
+```
+
+# Pregunta 5
+
+Considerando las instancias con 60 o más nodos, ¿hay diferencias entre los tiempos de ejecución de las versiones A y C del algoritmo? Con la semilla 218, saquen 17 instancias para la versión A y 14 instancias para la versión C, todas distintas (muestras independientes). Si sacaron bien la muestra, deberían obtener: A, n = 17 y media 1.602.620; C, n = 14 y media 955.223,9 [ms].
+
+## Analisis en clase
+
+```{r pregunta5}
+# Filtrar instancias con 60 o más nodos
+datos_p5 <- datos |> filter(n.nodos >= 60)
+
+# Muestreo independiente con semilla 218 (17 para A y 14 para C)
+set.seed(218)
+idx_seleccionados_p5 <- sample(seq_len(nrow(datos_p5)), size = 17 + 14, replace = FALSE)
+
+idx_A5 <- idx_seleccionados_p5
+idx_C5 <- idx_seleccionados_p5
+
+muestra_A5 <- datos_p5[idx_A5, ] |> transmute(instancia, Algoritmo = "A", Tiempo = tiempo.A)
+muestra_C5 <- datos_p5[idx_C5, ] |> transmute(instancia, Algoritmo = "C", Tiempo = tiempo.C)
+
+# Unificar datos en formato largo
+muestra_p5 <- bind_rows(muestra_A5, muestra_C5)
+muestra_p5$Algoritmo <- factor(muestra_p5$Algoritmo)
+
+# Verificación de los datos filtrados
+muestra_p5 |>
+  group_by(Algoritmo) |>
+  summarise(n = n(), media = mean(Tiempo), sd = sd(Tiempo))
+
+# Exploración gráfica inicial
+g5_box <- ggplot(muestra_p5, aes(x = Algoritmo, y = Tiempo, fill = Algoritmo)) +
+  geom_boxplot(alpha = 0.5) +
+  geom_point(position = position_jitter(width = 0.1), color = "black") +
+  theme_bw() +
+  labs(title = "Tiempos de ejecución independientes (A vs C)", y = "Tiempo [ms]")
+
+g5_qq <- ggplot(muestra_p5, aes(sample = Tiempo, color = Algoritmo)) +
+  stat_qq() +
+  stat_qq_line() +
+  facet_wrap(~ Algoritmo, scales = "free_y") +
+  theme_bw()
+
+print(g5_box)
+print(g5_qq)
+
+# Prueba de normalidad
+shapiro_p5 <- muestra_p5 |> group_by(Algoritmo) |> shapiro_test(Tiempo)
+print(shapiro_p5)
+```
+
+A partir de las pruebas realizadas, se observa que la condición de normalidad para el algoritmo A no se cumple, ya que el valor p de la prueba de Shapiro-Wilk es menor a 0.05. En consecuencia, se aplica una transformación de Box-Cox estimada por máxima verosimilitud para corregir la asimetría y buscar el cumplimiento de los supuestos del modelo paramétrico. 
+
+Con los datos transformados, se contrastarán las siguientes hipótesis mediante la prueba t de Student para muestras independientes:
+
+H0 (hipotesis nula): La media de los tiempos de ejecucion transformados por Box-Cox es igual entre las versiones A y C.
+
+Ha (hipotesis alternativa): La media de los tiempos de ejecucion transformados por Box-Cox es distinta entre las versiones A y C.
+
+```{r pregunta5-transformada}
+# 4. APLICACIÓN DE LA TRANSFORMACIÓN BOX-COX
+# Estimar el parámetro lambda optimizado mediante 'car::powerTransform'
+lambda_fit <- powerTransform(Tiempo ~ 1, data = muestra_p5)
+lambda <- lambda_fit$lambda
+cat("\n--- Parámetro Lambda (Box-Cox) estimado ---\n")
+print(lambda)
+
+# Aplicar la transformación de Box-Cox a la variable Tiempo
+muestra_p5 <- muestra_p5 |>
+  mutate(boxcox_Tiempo = bcPower(Tiempo, lambda))
+
+# 5. Exploración gráfica en la escala transformada
+g5_box_bc <- ggplot(muestra_p5, aes(x = Algoritmo, y = boxcox_Tiempo, fill = Algoritmo)) +
+  geom_boxplot(alpha = 0.6) +
+  geom_jitter(width = 0.1, alpha = 0.5) +
+  theme_bw() +
+  labs(title = paste0("Distribución con Transformación Box-Cox (lambda = ", round(lambda, 3), ")"), 
+       y = "Box-Cox(Tiempo)", x = "Algoritmo")
+
+g5_qq_bc <- ggplot(muestra_p5, aes(sample = boxcox_Tiempo, color = Algoritmo)) +
+  stat_qq() +
+  stat_qq_line() +
+  facet_wrap(~ Algoritmo, scales = "free_y") +
+  theme_bw() +
+  labs(title = "Q-Q Normalidad de Box-Cox(Tiempo)")
+
+print(g5_box_bc)
+print(g5_qq_bc)
+
+# 6. Verificación de supuestos sobre los datos transformados
+cat("\n--- Normalidad tras transformación Box-Cox ---\n")
+shapiro_bc <- muestra_p5 |> group_by(Algoritmo) |> shapiro_test(boxcox_Tiempo)
+print(shapiro_bc)
+
+cat("\n--- Homocedasticidad tras transformación Box-Cox ---\n")
+levene_bc <- levene_test(muestra_p5, boxcox_Tiempo ~ Algoritmo)
+print(levene_bc)
+
+# 7. Prueba paramétrica t de Student sobre los datos transformados
+cat("\n--- Prueba t de Student para muestras independientes (escala Box-Cox) ---\n")
+prueba_t_bc <- t.test(boxcox_Tiempo ~ Algoritmo, 
+                      data = muestra_p5, 
+                      var.equal = (levene_bc$p >= 0.05))
+print(prueba_t_bc)
+```
+
+**Conclusion**
+
+Fijando un nivel de significancia alpha = 0.05, la prueba t de Student aplicada sobre los datos transformados entrega un valor p de 0.1399. Dado que p > 0.05, no se rechaza la hipótesis nula (H0). Por lo tanto, no existe evidencia estadística suficiente para concluir que haya diferencias significativas entre los tiempos medios de ejecución de los algoritmos A y C en instancias con 60 o más nodos.
+
+# Pregunta 6
+
+Considerando las instancias con 60 o más nodos, ¿hay diferencias entre los tiempos de ejecución de las versiones A, B y C del algoritmo? Con la semilla 312, saquen 14 instancias para la versión A, 12 instancias para la versión B y 13 instancias para la versión C, todas distintas (muestras independientes). Si sacaron bien la muestra, deberían obtener: A, n = 14 y media 1.579.475; B, n = 12 y media 1.957.477; C, n = 13 y media 953.782,7 [ms].
+
+```{r pregunta6}
+# Muestreo independiente con semilla 312 (14 para A, 12 para B y 13 para C, disjuntas)
+set.seed(312)
+idx_seleccionados_p6 <- sample(seq_len(nrow(datos_p5)), size = 14 + 12 + 13, replace = FALSE)
+
+idx_A6 <- idx_seleccionados_p6[1:14]
+idx_B6 <- idx_seleccionados_p6[15:26]
+idx_C6 <- idx_seleccionados_p6[27:39]
+
+muestra_A6 <- datos_p5[idx_A6, ] |> transmute(instancia, Algoritmo = "A", Tiempo = tiempo.A)
+muestra_B6 <- datos_p5[idx_B6, ] |> transmute(instancia, Algoritmo = "B", Tiempo = tiempo.B)
+muestra_C6 <- datos_p5[idx_C6, ] |> transmute(instancia, Algoritmo = "C", Tiempo = tiempo.C)
+
+muestra_p6 <- bind_rows(muestra_A6, muestra_B6, muestra_C6)
+muestra_p6$Algoritmo <- factor(muestra_p6$Algoritmo)
+
+# Verificación
+muestra_p6 |>
+  group_by(Algoritmo) |>
+  summarise(n = n(), media = mean(Tiempo), sd = sd(Tiempo))
+
+g6_box <- ggplot(muestra_p6, aes(x = Algoritmo, y = Tiempo, fill = Algoritmo)) +
+  geom_boxplot(alpha = 0.6) +
+  theme_bw() +
+  labs(title = "Comparación de tiempos (A, B y C) en instancias >= 60 nodos", y = "Tiempo [ms]")
+
+g6_qq <- ggplot(muestra_p6, aes(sample = Tiempo, color = Algoritmo)) +
+  stat_qq() +
+  stat_qq_line() +
+  facet_wrap(~ Algoritmo, scales = "free_y") +
+  theme_bw()
+
+print(g6_box)
+print(g6_qq)
+
+modelo_aov_p6 <- aov(Tiempo ~ Algoritmo, data = muestra_p6)
+
+# Prueba de Shapiro-Wilk sobre los residuos del modelo
+residuos_p6 <- residuals(modelo_aov_p6)
+shapiro_residuos <- shapiro.test(residuos_p6)
+print(shapiro_residuos)
+```
+La alternativa paramétrica para comparar más de dos grupos independientes es el ANOVA de una vía. Sin embargo, al evaluar los residuos del modelo mediante la prueba de Shapiro-Wilk, se observa que no se satisface el supuesto de normalidad (p < 0.05). En consecuencia, se utiliza la prueba no paramétrica de Kruskal-Wallis.
+
+hipótesis 
+H_0 (hipótesis nula): La distribución de los tiempos de ejecución es igual entre los algoritmos A, B y C para instancias con 60 o más nodos.
+
+H_A (hipótesis alternativa): Al menos uno de los algoritmos presenta una distribución de tiempos de ejecución distinta a los demás para instancias con 60 o más nodos.

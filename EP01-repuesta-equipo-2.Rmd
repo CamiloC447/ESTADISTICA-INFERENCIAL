@@ -1,0 +1,87 @@
+---
+title: "EP01-avance-equipo-2"
+output: html_document
+date: "2026-09-24"
+---
+
+## PREGUNTA 2:
+***
+
+### ¿Tienen más ingreso autónomo los hogares con jefatura masculina que los de jefatura femenina?
+
+```{r,warning=FALSE}
+# 0. Cargamos librerías.
+
+library(dplyr)
+library(tidyr)
+library(ggplot2)
+
+datos <- read.csv("EP01-Datos-Casen2024-RM.csv")
+
+# 1. Calcular promedio y mediana por sexo y reestructurar las tablas.
+
+resumen <- datos %>%
+  group_by(sexo) %>%
+  summarise(
+    Promedio = mean(ing_aut_hogar, na.rm = TRUE),
+    Mediana  = median(ing_aut_hogar, na.rm = TRUE)
+  ) %>%
+  pivot_longer(
+    cols = c(Promedio, Mediana), 
+    names_to = "metrica", 
+    values_to = "ingreso"
+  )
+
+```
+
+### Respuesta Ánalisis:
+
+1. Las variables que vamos a usar serán "sexo" y "ing_aut_hogar", porque son de interés para la pregunta: 
+
+**sexo**: Es una variable Cualitativa Nominal, representa el sexo biológico de una persona, por lo que no existe una jerarquía, por ello es nominal. La utilizamos porque es la que nos permite dividir los hogares por jefatura (masculina y femenina) como nos pide la pregunta.
+
+**ing_aut_hogar**: Es una variable cuantitativa continua, a pesar que los datos del dataset son enteros, los ingresos de una persona no necesariamente son contables. Además, es la variablerequerida para evaluar el nivel económico del hogar.
+
+2. Nuestra Medidas estadísticas elegidas serán: la mediana y el promedio (media aritmética) por grupo.
+
+La mediana será la medida central principal de decisión, ya que los ingresos monetarios suelen presentar presencia de valores atípicos altos. Además, el promedio se incluirá como medida complementaria para observar el efecto de los ingresos más elevados en la masa total de cada grupo, ya que esta medida estadística.
+
+3. **Gráfico elegido**:
+
+Se seleccionó un gráfico de barras que presenta en el eje horizontal el sexo de la jefatura (sexo) y en el eje vertical el monto del ingreso en pesos (ing_aut_hogar), comparando lado a lado la mediana y el promedio para cada grupo.
+
+Del gráfico se observa que en promedio y la mediana que la barra correspondiente a "Hombre" alcanza una altura visiblemente superior a la barra de "Mujer", tanto en la mediana como en el promedio.
+
+**¿Qué no podemos concluir?**
+
+Al ser estadística descriptiva, no podemos hacer una inferencia sobre este análisis, solo observamos que en promedio los jefes masculinos de hogar tienen más ingresos, igual la mediana de sus datos es mayor. Sin embargo, estos datos no nos permiten inferrir que esto se deba a que hay mayor número de jefes de hogar hombres que mujeres.
+
+### Gráfico de barras sexo vs ingresos (Media y mediana).
+
+```{r,warning=FALSE}
+# 2. Generamos el gráfico de barras.
+
+ggplot(resumen, aes(x = sexo, y = ingreso, fill = metrica)) +
+  geom_col(position = position_dodge(width = 0.8), width = 0.7) +
+  geom_text(
+    aes(label = paste0("$", format(round(ingreso), big.mark = "."))),
+    position = position_dodge(width = 0.8),
+    vjust = -0.5,
+    fontface = "bold",
+    size = 3.5
+  ) +
+  scale_y_continuous(
+    labels = scales::label_comma(big.mark = "."),
+    expand = expansion(mult = c(0, 0.15)) # Espacio para las etiquetas
+  ) +
+  scale_fill_manual(values = c("Promedio" = "#2b5c8c", "Mediana" = "#d95f02")) +
+  labs(
+    title = "Ingreso Autónomo del Hogar por Sexo de la Jefatura",
+    subtitle = "Comparación entre Promedio y Mediana",
+    x = "Sexo de la Jefatura de Hogar",
+    y = "Ingreso Autónomo ($)",
+    fill = "Estadístico"
+  ) +
+  theme_minimal()
+
+```

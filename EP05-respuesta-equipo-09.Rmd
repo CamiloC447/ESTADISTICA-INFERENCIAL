@@ -1,0 +1,284 @@
+---
+title: "EP05-respuesta-equipo-09"
+output: html_document
+date: "2026-10-24"
+editor_options: 
+  markdown: 
+    wrap: sentence
+---
+
+```{r stats, warning=FALSE}
+
+# Librerías:
+
+library(DescTools)
+library(dplyr)
+library(ggpubr)
+library(pwr)
+library(rstatix)
+library(tibble)
+library(tidyr)
+library(WebPower) 
+
+```
+
+### **Pregunta 1:**
+
+<https://gemini.google.com/share/d/1OKKjDhQZXUI1pxaxr17jW3jqNC-5cJhW?usp=sharing>
+
+**Defensa argumentos de la IA:** Mantenemos nuestra elección, hasta que no comprobemos que todos los supuestos se cumplan, ya que la IA nos propone alternativas basadas en que puede que no se cumpla alguno de los supuestos.
+
+En la estación Las Condes, ¿la concentración diaria promedio de MP2,5 fue la misma en los inviernos de 2019, 2020, 2021, 2022 y 2023?
+En particular, interesa saber si el invierno de 2020, el de las cuarentenas por la pandemia, se diferenció del promedio de los demás inviernos.
+Si filtraron bien los datos, deberían obtener: 2019, n = 21 y media 24,05; 2020, n = 23 y media 18,35; 2021, n = 22 y media 27,77; 2022, n = 23 y media 28,91; 2023, n = 25 y media 23,96 [µg/m³N].
+
+**Variable de respuesta:** La concentración (mp25), la cual es una cuantitativa continua.
+
+**Variable independiente:** Invierno (año), la cual es una categórica no dicotómica.
+
+**Verificación de condiciones:**
+
+1\.
+**Escala de la variable dependiente:** La variable mp25 es cuantitativa continua y está medida en intervalos iguales.
+
+2\.
+**Independencia:** Las observaciones son independientes entre un grupo y otro porque las condiciones meteorológicas de un invierno son diferentes a las de otro invierno, y los días registrados dentro de cada año están separados por varios días entre sí.
+
+3\.
+**Normalidad:** Todas las concentraciones en los inviernos correspondientes siguen una distribución normal, para comprobarlo en el script se realizaron las pruebas shapiro y gráficos QQ plot.
+
+4\.
+**Homocedasticidad:** Se comprobó en el script mediante la prueba de Levene, es decir, las varianzas entre los grupos son iguales.
+
+**Hipótesis:**
+
+- **H0:** La concentración diaria promedio de MP2,5 en Las Condes es igual en los inviernos de 2019, 2020, 2021, 2022 y 2023.
+
+- **Ha:** Al menos uno de los inviernos tiene una concentración diaria promedio de MP2,5 diferente en Las Condes.
+
+**Justificación de los procedimientos elegidos:** Se debe utilizar un ANOVA de una vía para muestras independientes, ya que se comparan las medias de 5 grupos diferentes e independientes entre sí.
+
+Como procedimiento *post hoc*, se utilizará la prueba de Scheffé para hacer comparaciones de medias, ya que permite evaluar combinaciones de medias, como comparar el año 2020 contra el promedio de los otros cuatro inviernos y no solo comparaciones simples par a par.
+
+```{r}
+  
+# Se cargan los datos y se filtran.
+
+  datos <- read.csv2("EP05 Datos.csv")
+
+  invierno2019Condes <- datos |> filter(invierno == "2019") |> filter(estacion == "Las Condes")
+  invierno2020Condes <- datos |> filter(invierno == "2020") |> filter(estacion == "Las Condes")
+  invierno2021Condes <- datos |> filter(invierno == "2021") |> filter(estacion == "Las Condes")
+  invierno2022Condes <- datos |> filter(invierno == "2022") |> filter(estacion == "Las Condes")
+  invierno2023Condes <- datos |> filter(invierno == "2023") |> filter(estacion == "Las Condes")
+  
+  # Calculando las medias.
+  
+  media2019C <- mean(invierno2019Condes$mp25)
+  media2020C <- mean(invierno2020Condes$mp25)
+  media2021C <- mean(invierno2021Condes$mp25)
+  media2022C <- mean(invierno2022Condes$mp25)
+  media2023C <- mean(invierno2023Condes$mp25)
+  
+  # Evaluando normalidad
+  
+  shapiro.test(invierno2019Condes$mp25)
+  shapiro.test(invierno2020Condes$mp25)
+  shapiro.test(invierno2021Condes$mp25)
+  shapiro.test(invierno2022Condes$mp25)
+  shapiro.test(invierno2023Condes$mp25)
+  
+  A <- invierno2019Condes$mp25
+  B <- invierno2020Condes$mp25
+  C <- invierno2021Condes$mp25
+  D <- invierno2022Condes$mp25
+  E <- invierno2023Condes$mp25
+  
+  # Todas las concentraciones en los inviernos correspondientes siguen una distribucion normal, no existe evidencia suficiente para decir que no la tienen.
+  
+  datos_anchos_ind <- data.frame(A = c(A, NA, NA, NA, NA), B = c(B, NA, NA),
+                                 C = c(C, NA, NA, NA), D = c(D, NA, NA), E)
+  
+  cat("Datos en formato ancho\n")
+  cat("----------------------\n")
+  print(datos_anchos_ind)
+  
+  # Llevar los datos a formato largo, sin las celdas vacías, cada fila es una instancia distinta
+  datos_largos_ind <- datos_anchos_ind |>
+    pivot_longer(c("A", "B", "C", "D", "E"), names_to = "Estacion", values_to = "Promedio",
+                 values_drop_na = TRUE) |>
+    mutate(Instancia = factor(1:n()), Estacion = factor(Estacion))
+  
+  # Definir el nivel de significación
+  alfa_ind <- 0.05
+  
+  # Evaluar la condición de normalidad con gráficos Q-Q
+  g1_ind <- ggqqplot(datos_largos_ind, x = "Promedio", color = "Estacion",
+                     palette = c("steelblue", "steelblue1", "steelblue4", "red", "yellow"),
+                     xlab = "Cuantil teórico", ylab = "Cuantil observado")
+  g1_ind <- g1_ind + facet_wrap(~ Estacion) + rremove("legend")
+  print(g1_ind)
+  
+  aov_ind <- datos_largos_ind |> aov(Promedio ~ Estacion, data = _)
+  cat("Tabla ANOVA\n")
+  cat("-----------\n")
+  print(summary(aov_ind))
+  
+  cat("\nProcedimiento ANOVA con anova_test()\n")
+  cat("-------------------------------------\n")
+  anova_ind <- datos_largos_ind |> anova_test(Promedio ~ Estacion, detailed = TRUE)
+  print(anova_ind)
+  
+  cat("\nPrueba de Levene\n")
+  cat("----------------\n")
+  print(datos_largos_ind |> levene_test(Promedio ~ Estacion))
+  alfa_ind <- 0.05
+  
+  # Matriz de contraste: cada columna es un contraste (5 filas correspondientes a A, B, C, D, E)
+  contrastes <- matrix(c(-0.25, 1, -0.25, -0.25, -0.25), nrow = 5)
+  cat("Prueba de Scheffé\n")
+  cat("-----------------\n")
+  print(ScheffeTest(aov_ind, which = "Estacion", contrasts = contrastes,
+                    conf.level = 1 - alfa_ind))
+```
+
+**Análisis de resultados:**
+
+Por un lado, el valor p de la prueba de Levene entregado fue de 0.499, lo que significa que las varianzas del promedio de MP2,5 entre los inviernos son iguales.
+
+También se comprobó la normalidad con los shapiro test y gráficos QQplot, y si bien, en la muestra E hay varios que se salen de la tolerancia, no es una situación muy relevante para ANOVA independiente.
+
+Por otro lado, el valor p de ANOVA fue de 0.024.
+Esto significa que la hipótesis nula del ANOVA se rechaza en favor de la alternativa, entonces sí existe una diferencia estadísticamente significativa en los promedios de MP2,5 entre al menos uno de los inviernos en Las Condes.
+
+Sin embargo, al revisar el resultado de la prueba post hoc para comparar el invierno de 2020 contra el promedio de los demás inviernos, se obtiene una diferencia de -7.83 µg/m³N con un valor p = 0.0847.
+
+**Conclusión:**
+
+Con un nivel de significación de alpha = 0.05, la prueba ANOVA demuestra que la concentración diaria promedio de MP2,5 en la estación Las Condes no fue la misma entre los inviernos de 2019 a 2023 (p = 0.024 \< 0.05).
+
+No obstante, al aplicar el contraste específico con la prueba de Scheffé (que es un método conservador), el valor obtenido (p = 0.0847 \>= 0.05) no entrega evidencia suficiente al 95% de confianza para afirmar que el invierno de 2020 por sí solo sea estadísticamente distinto del promedio combinado de los otros cuatro inviernos.
+
+### **Pregunta 2:**
+
+En el invierno de 2019, ¿la concentración diaria promedio de MP2,5 fue la misma en las estaciones La Florida, Parque O'Higgins y Pudahuel?
+Es un primer análisis exploratorio: interesa identificar qué pares de estaciones merecen un estudio más detallado, en el que se descartarán los falsos positivos.
+Si filtraron bien los datos, deberían obtener: La Florida, *n* = 21 y media 34,81; Parque O'Higgins, *n* = 21 y media 36,29; Pudahuel, *n* = 21 y media 39,71 [µg/m³N].
+
+**Variable de respuesta:** La concentración (mp25), la cual es una cuantitativa continua.
+
+**Variable independiente:** Estación, la cual es una categórica no dicotómica, tiene 3 niveles.
+
+**Verificación de condiciones:**
+
+1\.
+**Escala de la variable dependiente:** La variable (mp25) es cuantitativa continua medida en una escala de intervalos iguales.
+
+2\.
+**Independencia de los bloques:** Cada instancia corresponde a una fecha de medición distinta en el invierno de 2019, por lo que los bloques son independientes entre sí.
+
+3\.
+**Normalidad de las diferencias:** Al evaluar las diferencias entre cada par de estaciones mediante la prueba de Shapiro-Wilk y los gráficos QQ, todas siguen una distribución aproximadamente normal.
+
+4\.
+**Esfericidad:** Se evalúa con la prueba de Mauchly.
+Como el valor p de Mauchly resulta menor a 0.05 (p = 0.00048), no se cumple la condición de esfericidad y se debe usar la corrección de Huynh-Feldt, ya que el estimador de esfericidad es mayor a 0.6.
+
+**Hipótesis:**
+
+- **H0:** La concentración diaria promedio de MP2,5 es la misma en las estaciones de "La Florida", "Parque O'Higgins" y "Pudahuel" en el invierno de 2019.
+
+- **Ha:** La concentración diaria promedio de MP2,5 es distinta en al menos una de las estaciones en el invierno de 2019.
+
+**Justificación de los procedimientos elegidos:** En este caso, debido a que las tres estaciones se miden exactamente en los mismos días y todas se ven influenciadas por las mismas condiciones meteorológicas diarias del invierno del 2019 (actuando cada fecha como un bloque), se utiliza como prueba ómnibus un ANOVA para muestras correlacionadas.
+
+La corrección post hoc que se planea utilizar es mediante pruebas t apareadas por pares con el ajuste de Benjamini-Hochberg, ya que el enunciado indica que es un primer análisis exploratorio e interesa tener mayor potencia estadística para evitar falsos positivos.
+
+```{r}
+
+# Se filtran los datos.
+
+  invierno2019General <- datos |> filter(invierno == "2019")
+  invierno2019Florida <- invierno2019General |> filter(estacion == "La Florida")
+  invierno2019Parque <- invierno2019General |> filter(estacion == "Parque O'Higgins")
+  invierno2019Pudahuel <- invierno2019General |> filter(estacion == "Pudahuel")
+  
+  # Se calculan las medias.
+  
+  mediaFlorida <- mean(invierno2019Florida$mp25)
+  mediaFlorida
+  mediaParque <- mean(invierno2019Parque$mp25)
+  mediaParque
+  mediaPudahuel <- mean(invierno2019Pudahuel$mp25)
+  mediaPudahuel
+  
+  florida <- invierno2019Florida$mp25
+  parque <- invierno2019Parque$mp25
+  pudahuel <- invierno2019Pudahuel$mp25
+  Instancia <- 1:21
+  datos_anchos_cor <- data.frame(Instancia, florida, parque, pudahuel)
+  cat("Datos en formato ancho\n")
+  cat("----------------------\n")
+  print(datos_anchos_cor)
+  
+  # Llevar los datos a formato largo.
+  
+  datos_largos_cor <- datos_anchos_cor |>
+    pivot_longer(c("florida", "parque", "pudahuel"), names_to = "Estacion", values_to = "Promedio") |>
+    mutate(Instancia = factor(Instancia), Estacion = factor(Estacion))
+  
+  # Evaluar la normalidad de las diferencias entre cada par de estaciones
+  diferencias <- datos_anchos_cor |>
+    mutate("parque-florida" = parque - florida, "pudahuel-florida" = pudahuel - florida, "parque-pudahuel" = parque - pudahuel) |>
+    pivot_longer(c("parque-florida", "pudahuel-florida", "parque-pudahuel"), names_to = "Par", values_to = "Diferencia")
+  
+  shapiro.test(datos_anchos_cor$parque - datos_anchos_cor$florida)
+  shapiro.test(datos_anchos_cor$pudahuel - datos_anchos_cor$florida)
+  shapiro.test(datos_anchos_cor$parque - datos_anchos_cor$pudahuel)
+  
+  g1_cor <- ggqqplot(diferencias, x = "Diferencia", color = "Par",
+                     palette = c("steelblue", "steelblue1", "steelblue4"),
+                     xlab = "Cuantil teórico", ylab = "Cuantil observado")
+  g1_cor <- g1_cor + facet_wrap(~ Par) + rremove("legend")
+  print(g1_cor)
+  
+  # Definir el nivel de significación
+  alfa_cor <- 0.05
+  
+  # ANOVA para muestras correlacionadas con aov()
+  aov_cor <- aov(Promedio ~ Estacion + Error(Instancia / Estacion), data = datos_largos_cor)
+  cat("Tabla ANOVA correlacionado\n")
+  cat("--------------------------\n")
+  print(summary(aov_cor))
+  
+  # Procedimiento ANOVA correlacionado con anova_test() para evaluar esfericidad (Mauchly)
+  
+  cat("\nProcedimiento ANOVA correlacionado con anova_test()\n")
+  cat("----------------------------------------------------\n")
+  anova_cor <- datos_largos_cor |> anova_test(dv = Promedio, wid = Instancia, within = Estacion, detailed = TRUE)
+  print(anova_cor)
+  
+  # Procedimiento post hoc: Pruebas t apareadas con ajuste de Benjamini-Hochberg (BH)
+  cat("\nProcedimiento post hoc (Pruebas t apareadas con ajuste BH)\n")
+  cat("----------------------------------------------------------\n")
+  posthoc_cor <- datos_largos_cor |>
+    pairwise_t_test(Promedio ~ Estacion, paired = TRUE, p.adjust.method = "BH")
+  print(posthoc_cor)
+```
+
+**Análisis de resultados:** Las pruebas de Shapiro-Wilk sobre las diferencias entre pares entregaron valores p mayores a 0.05 (0.530, 0.477 y 0.218), confirmando que las diferencias siguen una distribución aproximadamente normal, ya que al ver el gráfico QQ plot, hay un par de valores que se salen del intervalo de tolerancia.
+
+En la prueba de esfericidad de Mauchly se obtuvo un valor p = 0.00048 \< 0.05, por lo que no se cumple la condición de esfericidad.
+Como el estimador de Greenhouse-Geisser es 0.644 (mayor a 0.60), nos fijamos en el valor p corregido por Huynh-Feldt, el cual fue de 0.081 (y sin corregir fue de 0.058).
+
+Al realizar las pruebas t apareadas con ajuste de Benjamini-Hochberg, se obtuvieron los siguientes valores:
+
+- **florida vs. parque:** p = 0.386, p_adj = 0.386
+
+- **florida vs. pudahuel:** p = 0.082, p_adj = 0.124
+
+- **parque vs. pudahuel:** p = 0.039, p_adj = 0.118
+
+**Conclusión Pregunta 2:** Con un nivel de significación de alpha = 0.05, no se rechaza la hipótesis nula en el ANOVA correlacionado, por lo que no hay evidencia estadística suficiente para asegurar que las concentraciones promedio de MP2,5 fueron distintas entre las tres estaciones en el invierno de 2019.
+
+Sin embargo, considerando que se trata de un primer análisis exploratorio, se observa un resultado cercano al umbral de significación y las comparaciones por pares muestran que los pares Parque O'Higgins vs. Pudahuel y La Florida vs. Pudahuel, son los que presentan las mayores diferencias y merecen un estudio más detallado (con una muestra más grande) para confirmar si Pudahuel tiene efectivamente una mayor contaminación, descartando en cambio el par La Florida vs. Parque O'Higgins.
