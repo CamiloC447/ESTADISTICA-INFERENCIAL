@@ -1,0 +1,317 @@
+---
+title: "EP03-respuesta-equipo-06"
+output: html_document
+date: "`r Sys.Date()`"
+---
+
+```{r setup, include=FALSE}
+# Usar el repositorio de binarios para Linux (evita compilar desde fuente)
+options(repos = c(CRAN = "[https://packagemanager.posit.co/cran/__linux__/jammy/latest](https://packagemanager.posit.co/cran/__linux__/jammy/latest)"))
+
+if (!requireNamespace("ggpattern", quietly = TRUE)) install.packages("ggpattern")# ggpattern
+if (!requireNamespace("ggpubr", quietly = TRUE)) install.packages("ggpubr")# ggpubr
+if (!requireNamespace("ggplot2", quietly = TRUE)) install.packages("ggplot2")# ggplot2
+if (!requireNamespace("pwr", quietly = TRUE)) install.packages("pwr")# pwr
+
+library(ggpattern)
+library(ggpubr)
+library(ggplot2)
+library(pwr)
+```
+
+
+### Contexto
+
+Una exportadora compra cerezas a dos huertos, uno con riego tradicional y otro con riego tecnificado. Por los registros de temporadas anteriores, se sabe que el calibre (el diámetro) de las cerezas sigue una distribución normal con una desviación estándar de 2 mm. El jefe de calidad quiere comprobar que el calibre medio es de 28 mm, y para eso va a medir 100 cerezas, 50 de cada huerto. Además, cree que el huerto tecnificado tiene más cerezas de calibre exportable que el tradicional.
+
+### Pregunta 1
+
+El jefe de calidad está seguro de que el calibre medio no puede ser mayor que 28 mm, y rechazará que es 28 mm si la media de la muestra es menor que 27,64 mm. Supongan que el verdadero calibre medio es 27,6 mm. Hagan un gráfico con las dos distribuciones muestrales, la hipotética y la verdadera, y marquen y calculen α y β. ¿Qué significa, para la exportadora, cometer un error de tipo II en este caso?
+
+**Respuesta:**
+
+Se asume que el calibre medio es de 28 mm y se rechaza si esta muestra cae por debajo del valor critico 27.64 mm.
+
+$H_0$: El calibre medio será al menos de 28 mm. $μ ≥ 28 mm$.
+
+$H_a$: El calibre será menor que 28 mm. $μ < 28 mm$.
+
+```{r}
+# Parámetros
+n <- 100                 # Tamaño de la muestra
+media_nula <- 28         # Media bajo la hipótesis nula (H0)
+media_verdadera <- 27.6   # Media alternativa o real a evaluar (Ha)
+sigma <- 2               # Desviación estándar poblacional
+valor_critico <- 27.64   # Punto de corte de la regla de decisión
+
+SE <- sigma / sqrt(n) # SE = 0.2
+
+# Cálculos
+alfa <- pnorm(valor_critico, mean = media_nula, sd = SE)
+poder <- pnorm(valor_critico, mean = media_verdadera, sd = SE)
+beta <- 1 - poder
+
+# Rango visible del eje X
+limites_x <- c(26.8, 28.8)
+
+# Gráfico base
+g <- ggplot(data.frame(x = limites_x), aes(x = x)) +
+  theme_pubr() +
+  labs(
+    title = "Distribución Muestral de las Medias (H0 vs Verdadera)",
+    x = "Calibre medio [mm]",
+    y = "Densidad"
+  ) +
+  scale_x_continuous(breaks = seq(limites_x[1], limites_x[2], 0.2))
+
+#Curvas
+g <- g + 
+  # Curva H0 (Azul)
+  stat_function(fun = dnorm, args = list(mean = media_nula, sd = SE), colour = "steelblue4", linewidth = 1) +
+  # Curva Ha (Roja)
+  stat_function(fun = dnorm, args = list(mean = media_verdadera, sd = SE), colour = "firebrick3", linewidth = 1)
+
+# ÁREA ALFA (Azul): Zona de rechazo bajo la curva H0 (x <= valor_critico)
+g <- g + stat_function(fun = dnorm, args = list(mean = media_nula, sd = SE),
+                       xlim = c(limites_x[1], valor_critico),
+                       geom = "area", fill = "steelblue4", alpha = 0.4, n = 1000)
+
+# ÁREA BETA (Roja): Zona de NO rechazo bajo la curva Verdadera (x > valor_critico)
+g <- g + stat_function(fun = dnorm, args = list(mean = media_verdadera, sd = SE),
+                       xlim = c(valor_critico, limites_x[2]),
+                       geom = "area", fill = "firebrick3", alpha = 0.4, n = 1000)
+
+# Línea crítica
+g <- g + geom_vline(xintercept = valor_critico, linetype = "dashed", colour = "black")
+
+print(g)
+
+cat("Alfa ( Error Tipo I ):", alfa,"\n")
+cat("Beta ( Error Tipo II ):", beta,"\n")
+cat("Poder de la prueba:", poder,"\n")
+
+```
+
+El valor de α es 0.03593032 (Área azul) y β 0.4207403 (Área roja). Recordando el Error tipo II se asocia a un falso negativo, es decir, no rechazar H0 en favor de Ha cuando Ha es verdadera. El porcentaje de probabilidad de cometer un Error de tipo II es aproximadamente β = 42.07%. Esto significaría para la empresa no rechazar que el calibre medio es de al menos 28 mm cuando en realidad su calibre medio real es de 27.6 mm. 
+
+### Pregunta 2
+
+Hagan el gráfico del poder de esta prueba suponiendo que el verdadero calibre medio puede ir de 27,2 a 28,4 mm. ¿Cuánto vale el poder cuando el calibre medio es exactamente 28 mm? ¿Por qué?
+
+**Respuesta:** 
+
+Dado que conocemos la desviación estándar poblacional, utilizaremos una prueba Z para calcular el poder estadístico.
+
+```{r}
+# Se reutilizan los parametros ya definidos
+# Revisamos cuando el calibre medio es exactamente 28 mm.
+
+# Para utilizar la funcion pwr.norm.test debemos calcular el tamaño del efecto normalizado
+# d = (Mua - Mu0)/DESVEST
+
+ d_tamaño_efecto <- (28 - media_nula) / sigma
+
+# Prueba z 
+resultado <- pwr.norm.test(
+  d = d_tamaño_efecto,
+  n = n,
+  sig.level = alfa,
+  alternative = "less"
+)
+
+
+print(resultado)
+```
+
+Antes de realizar el grafico calculamos el valor del poder cuando la media verdadera es 28 mm, con ello y teniendo en cuenta que el valor de la media nula tambien es de 28 mm, el tamaño del efecto nos quedaria en 0, por ende no hay un efecto real o en otras palabras no hay nada que detectar. Por ello el resultado de power es igual que alpha (0.03593032) pues la unica forma de detectar algo es cometiendo un Error de tipo I, o dicho de otra manera una falsa alarma. 
+
+```{r}
+medias_verdaderas <- seq(27.2, 28.4, by = 0.01) # rango de medias 
+poder <- resultado$power # poder 
+
+# Evaluar pwr.norm.test() a lo largo de todo el rango de medias
+df_poder <- data.frame(
+  mu = medias_verdaderas,
+  # sapply() aplica pwr.norm.test() a cada media 'm' de la lista
+  poder = sapply(medias_verdaderas,function(m) {
+    
+    d_elem <- (m - media_nula) / sigma #Calcular el tamaño del efecto para la media actual
+    
+    # Calcular el poder asociado a este d_elem
+    pwr.norm.test(d = d_elem, 
+                  n = n, 
+                  sig.level = alfa, 
+                  alternative = "less")$power
+  })
+)
+
+# Grafico de la curva de poder
+g_poder <- ggplot(df_poder, aes(x = mu, y = poder)) +
+  theme_pubr() +
+  geom_line(colour = "steelblue4", linewidth = 1.2) +
+
+  # Linea vertical en el valor de la media
+  geom_vline(xintercept = 28, linetype = "dashed", colour = "gray40") +
+  # Linea horizontal en el valor del poder 
+  geom_hline(yintercept = poder, linetype = "dashed", colour = "firebrick") +
+  
+  labs(
+    title = "Curva de Poder",
+    x = "Verdadero calibre medio [mm]",
+    y = "Poder"
+  ) +
+  scale_x_continuous(breaks = seq(27.2, 28.4, by = SE)) +
+  scale_y_continuous(breaks = seq(0, 1, by = 0.1), limits = c(0, 1))
+
+print(g_poder)
+```
+ 
+Analizando la curva de poder se puede ver que a medidad que el calibre medio va disminuyendo (desde 28 mm hacia la izquierda), el poder del test para detectar el problema aumenta sustancialmente, acercándose al 1. Esto ocurre porque, mientras más se aleje el tamaño real del esperado, mayor será el tamaño del efecto. De esta forma, se hará tan evidente la diferencia, que la muestra lo detectará con casi un 100% de seguridad.
+
+### Pregunta 3
+
+Si el verdadero calibre medio fuera 27,6 mm, ¿cuántas cerezas habría que medir para tener un poder de 0,75 con α = 0,05?
+
+**Respuesta:**
+
+Para calcular la cantidad de cerezas a medir teniendo en cuenta los parametros debemos despejar el tamaño de muestral fijando el poder en 0,75 y el nivel de significancia en 0,05. Esto se puede realizar con la funcion pwr.
+
+```{r}
+
+# Calculamos el tamaño del efecto con los valores de la pregunta 1, pues son los mismos
+d_efecto <- (media_verdadera - media_nula) / sigma
+
+# Calculamos el tamaño muestral con la funcion pwr
+resultado_n <- pwr.norm.test(
+  d = d_efecto,
+  sig.level = 0.05,
+  power = 0.75,
+  alternative = "less"
+)
+
+print(resultado_n)
+
+# Grafico de curva de poder 
+
+# Creamos una lista de tamaños de muestra arbitrario desde 20 hasta 250 cerezas
+n_valores <- seq(20, 250, by = 5)
+
+# Calculamos el poder estadístico para cada uno de esos tamaños
+poder_valores <- sapply(n_valores, function(x) {
+  pwr.norm.test(d = d_efecto, n = x, sig.level = 0.05, alternative = "less")$power
+})
+
+# Guardamos los datos en una tabla
+datos_grafico <- data.frame(n = n_valores, poder = poder_valores)
+
+# 4. Construimos el gráfico
+g_poder_p3 <- ggplot(datos_grafico, aes(x = n, y = poder)) +
+  theme_pubr() +
+  geom_line(colour = "steelblue4", linewidth = 1.2) +
+  
+  # Líneas verdes que marcan la meta (Poder = 0.75 y n = 135)
+  geom_hline(yintercept = 0.75, linetype = "dashed", colour = "forestgreen") +
+  geom_vline(xintercept = ceiling(resultado_n$n), linetype = "dashed", colour = "forestgreen") +
+  geom_point(x = ceiling(resultado_n$n), y = 0.75, colour = "forestgreen", size = 4) +
+  
+  labs(
+    title = "Curva de Poder vs Tamaño Muestral",
+    x = "Cantidad total de cerezas a medir (n)",
+    y = "Poder Estadístico"
+  )
+
+print(g_poder_p3)
+```
+
+Para garantizar que la prueba tenga un 75% de probabilidad de detectar que el calibre medio disminuyó de 27.6 mm con un nivel de significancia del 0,05 (Error tipo I), el tamaño muestral exacto debe ser de 134.4838 cerezas, ahora la cantidad de frutas debe ser un numero entero para tener coherencia con el problema analizado por lo tanto lo redondeamos hacia arriba finalmente la exportadora debera de medir 135 cerezas. En cuanto al gráfico muestra cómo aumenta la confiabilidad de la prueba a medida que medimos más cerezas confirmando la relacion positiva entre el n y el poder. Como se ve en la línea azul, si la muestra es pequeña, el poder estadístico es muy bajo, lo que aumenta el riesgo de no detectar la caída en el calibre (Error Tipo II). Las líneas punteadas verdes indican nuestro objetivo para lograr exactamente un 75% de probabilidad de detectar que el calibre bajó a 27,6 mm, es obligatorio aumentar el muestreo hasta alcanzar las 135 cerezas. Con una cantidad menor a esa, la prueba no cumple con la exigencia solicitada.
+
+### Pregunta 4
+
+El jefe de calidad cree que alrededor del 94 % de las cerezas del huerto tecnificado son de calibre exportable, contra el 86 % del tradicional. Supongan que las cerezas de la pregunta 3 se reparten en partes iguales entre los dos huertos. ¿Alcanza esa muestra para detectar la diferencia que el jefe de calidad cree que hay entre los huertos, con el mismo nivel de significación (0,05) y un poder de al menos 0,8? Si no alcanza, ¿cuántas cerezas de cada huerto harían falta?
+
+**Respuesta:**
+
+Para verificar si es posible detectar la diferencia entre los huertos, es necesario realizar una prueba de proporciones para dos muestras independientes. El objetivo de la prueba es comparar la proporción esperada de cerezas que alcanzan un calibre exportable entre dos muestras que pertenecen a dos huertos independientes. El huerto con riego tecnificado cuenta con una proporción esperada $p_1 = 0,94$ y el tradicional $p_2 = 0,86$. Dadas las condiciones anteriores, utilizamos las funciones que ofrecen el paquete pwr para realizar el análisis del poder y el tamaño del efecto.
+
+Las hipótesis de la prueba, considerando que se busca verificar la afirmación del jefe de calidad, son:
+
+$H_0:$ La proporción de cerezas de calibre exportable del huerto tecnificado es menor o igual a la del huerto tradicional. $p_1 - p_2 \leq 0$.
+
+$H_a:$ La proporción de cerezas de calibre exportable del huerto tecnificado es mayor a la del huerto tradicional. $p_1 - p_2 > 0$.
+
+```{r}
+# Parámetros de las proporciones esperadas
+p_tecnificado <- 0.94 # huerto tecnificado (p1)
+p_tradicional <- 0.86 # huerto tradicional (p2)
+
+# Tamaño de la muestra hallados en la Pregunta anterior 
+n_total_p3 <- 135
+n_por_huerto <- floor(n_total_p3 / 2) 
+
+# Nivel de significación y poder esperado
+alfa <- 0.05
+poder_esperado <- 0.8
+
+# Cálculo del tamaño del efecto para diferencia de proporciones (h de Cohen)
+tamano_efecto_h <- ES.h(p1 = p_tecnificado, p2 = p_tradicional) # Transformar y comparar las proporciones
+
+# Evaluar si la muestra actual (67 cerezas por huerto) alcanza para detectar la diferencia
+prueba_actual <- pwr.2p.test(
+  h = tamano_efecto_h,
+  n = n_por_huerto,
+  sig.level = alfa,
+  alternative = "greater"
+)
+
+# Calculo del tamaño muestral necesario para alcanzar el poder de 0.8
+prueba_necesaria <- pwr.2p.test(
+  h = tamano_efecto_h,
+  power = poder_esperado,
+  sig.level = alfa,
+  alternative = "greater"
+)
+
+print(prueba_actual)
+print(prueba_necesaria)
+```
+
+De los resultados obtenido, el poder estadístico alcanzado con 67 cerezas por huerto es de aproximadamente 0,47 (47%), lo cual es insuficiente frente al 0,80 (80%) requerido por el jefe de calidad. Para poder detectar la diferencia esperada entre ambos huertos cumpliendo con los parámetros exigidos, aproximando del valor obtenido harían falta al menos 168 cerezas de cada huerto.
+
+```{r}
+# Grafico curva de poder
+
+# Al igual que en la pregunta anterior generamos un rango desde 20 hasta 250 cerezas
+n_valores <- seq(20, 250, by = 5)
+
+# Calculamos el poder para cada uno de esos tamaños
+poder_valores <- sapply(n_valores, function(x) {
+  pwr.2p.test(h = tamano_efecto_h, n = x, sig.level = 0.05, alternative = "greater")$power
+})
+
+# Guardamos los datos
+datos_grafico <- data.frame(n = n_valores, poder = poder_valores)
+
+# Construciòn del gráfico
+g_poder_p4 <- ggplot(datos_grafico, aes(x = n, y = poder)) +
+  theme_pubr() +
+  geom_line(colour = "steelblue4", linewidth = 1.2) +
+  
+  # Situación insuficiente 67 cerezas y Poder de aproximadamente 0.46
+  geom_point(x = n_por_huerto, y = prueba_actual$power, colour = "firebrick3", size = 4) +
+  
+  # Meta exigida por el jefe de calidad (168 cerezas, Poder = 0.80)
+  geom_hline(yintercept = 0.80, linetype = "dashed", colour = "forestgreen") +
+  geom_vline(xintercept = ceiling(prueba_necesaria$n), linetype = "dashed", colour = "forestgreen") +
+  geom_point(x = ceiling(prueba_necesaria$n), y = 0.80, colour = "forestgreen", size = 4) +
+  
+  labs(
+    title = "Curva de Poder vs Tamaño Muestral",
+    subtitle = "Prueba de diferencia de proporciones",
+    x = "Cantidad de cerezas por huerto (n)",
+    y = "Poder Estadístico"
+  )
+
+print(g_poder_p4)
+```
+
+Como se indico anteriormente repartir la muestra inicial en partes iguales de 67 cerezas por huerto es insuficiente. En el gráfico, la prueba solo alcanza alrededor de un 47% de poder, por lo que es muy probable que la ventaja del huerto tecnificado pase completamente desapercibida (Error Tipo II). Para cumplir con la exigencia del jefe de calidad y alcanzar un 80% de poder estadístico, el estudio requiere un aumento en la recolección de datos. Como demuestra la intersección en el gráfico, harían falta al menos 168 cerezas de cada huerto para poder afirmar con confianza que el huerto tecnificado produce significativamente más frutos exportables que el tradicional.

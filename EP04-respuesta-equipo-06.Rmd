@@ -1,0 +1,324 @@
+---
+title: "EP04-respuesta-equipo-06"
+output: html_document
+date: "`r Sys.Date()`"
+---
+
+Consideren un nivel de significación de 0,05 para todas las preguntas y, si hace falta un procedimiento post hoc, usen la corrección de Holm.
+
+```{r setup, include=FALSE}
+if (!requireNamespace("DescTools", quietly = TRUE)) install.packages("DescTools")
+library(DescTools)
+library(RVAideMemoire)
+library(ggpattern)
+library(ggpubr)
+library(ggplot2)
+library(pwr)
+```
+
+### Pregunta 1
+
+Se llevó a cabo una investigación entre dos grupos demográficos: residentes urbanos y suburbanos. Seleccionaron aleatoriamente 30 residentes urbanos y 30 residentes suburbanos, y se les preguntó sobre su preferencia de transporte para desplazarse en la ciudad entre tres opciones comunes, obteniéndose que de los primeros 7 usan el Metro, 19 usan bicicletas y 4 su vehículo particular, mientras que entre los segundos 10 prefieren el Metro, 6 las bicicletas y 14 el vehículo particular.
+¿Son iguales las distribuciones de las preferencias de transporte entre los dos grupos demográficos?
+
+**Respuesta:**
+
+Corresponde realizar una prueba chi-cuadrado de homgeneidad, puesto que consideremos dos grupos distintos.
+
+* Se cumple la condición de independencia porque los residentes fueren seleccionados aleatoriamente de dos poblaciones distintas y excluyentes entre sí (suburbano y urbano).
+
+* Se evalua una única variable categórica, que corresponde a la preferencia de trasporte para desplazarse en la ciudad.
+
+Con ello, las hipótesis a constrastar son:
+
+$H_0$: Las preferencia de transporte entre los dos grupos demográficos son iguales.
+
+$H_a$: Las preferencia de transporte entre los dos grupos demográficos no son iguales.
+
+```{r}
+urbanos <- c(7, 19, 4)
+suburbanos <- c(10, 6, 14)
+tabla <- as.table(rbind(urbanos, suburbanos))
+dimnames(tabla) <- list(zona = c("urbanos", "suburbanos"),
+                        transporte = c("metro", "bicicleta", "particular"))
+
+# Tabla
+print(tabla)
+
+# Prueba
+test <- chisq.test(tabla)
+print(test)
+```
+
+El valor del estadístico de la prueba es $\chi^2 = 12.845$, con dos grados de libertad. El valor $p = 0,001625 < \alpha = 0,05$, por lo tanto, existe evidencia suficiente para rechazar $H_0$ en virtud de $H_a$. 
+
+Ahora como hay 3 medios de transporte, la prueba global no aclara en cual de ellos reside la diferencia. Por ende, se debe de realizar un analisis post-hoc para identificarlos.
+
+```{r}
+
+# Obtener valores p
+p_metro <- prop.test(x = c(7, 10), n = c(30, 30))$p.value
+p_bici  <- prop.test(x = c(19, 6), n = c(30, 30))$p.value
+p_auto  <- prop.test(x = c(4, 14), n = c(30, 30))$p.value
+p_brutos <- c(Metro = p_metro, Bicicleta = p_bici, Particular = p_auto)
+
+# Ajustar con corrección de Holm
+p_adj_p1 <- p.adjust(p_brutos, method = "holm")
+
+print(round(p_adj_p1, 4))
+```
+
+Luego de realizar la correción con Holm y con un nivel de significación de $\alpha = 0,05$:
+
+Metro ($p = 0.5667$): nos indica que no existe una diferencia significativa en el uso del metro entre ambos sectores. 
+
+Bicicleta ($p = 0.0050$): nos indica que si existe una diferencia significativa. Los residentes urbanos prefieren significativamente más la bicicleta que los suburbanos.
+
+Vehiculo particular ($p = 0.0225$): nos indica que si existe una diferencia significativa. Los residentes suburbanos prefieren más el vehiculo particular que los urbanos. 
+
+### Pregunta 2
+
+Un hotel está implementando un nuevo protocolo de limpieza para mejorar la calidad de servicio y la satisfacción de sus huéspedes. Para evaluar la efectividad de este protocolo, se seleccionaron aleatoriamente 26 habitaciones y se aplicó el protocolo de limpieza antiguo y nuevo de forma alternada. Después de la primera limpieza, se evaluó la calidad de limpieza de cada habitación. Luego, después de la segunda limpieza con el protocolo alternativo, se volvió a evaluar la calidad de limpieza. Los resultados se presentan a continuación:
+
+* 3 habitaciones mostraron una calidad de limpieza baja en ambas ocasiones.
+* 11 habitaciones con calidad de limpieza baja con el protocolo antiguo mostraron una mejora con el nuevo.
+* 9 habitaciones mantuvieron una alta calidad de limpieza con ambos protocolos.
+* 3 habitaciones mostraron una alta calidad de limpieza con el protocolo antiguo, pero una disminución con el protocolo nuevo
+
+¿Hay evidencia de que el nuevo protocolo de limpieza haya tenido un efecto significativo en la calidad de limpieza de las habitaciones del hotel?
+
+**Respuesta:**
+
+La prueba que corresponde es McNemar, ya que se considera un mismo grupo de casos de 26 habitaciones evaluadas en momentos distintos, con dos métodos de limpieza. Será una prueba bilateral, ya que se interesa saber si el cambio significativo fue positivo o negativo.
+
+* Se cumple la condición de que se busca ver si se produce un cambio signficativo de las proporciones observadas, de acuerdo al método de limpieza.
+* Las observaciones son pareadas.
+
+Las hipótesis a contrastar son:
+
+$H_0$: no se observó un efecto significativa respecto al método de limpieza que se usó.
+
+$H_a$: sí se observó un efecto significativa respecto al método de limpieza que se usó.
+
+```{r}
+
+# Matriz 2x2 para McNemar
+# Filas: Protocolo Antiguo | Columnas: Protocolo Nuevo
+tabla2 <- matrix(c(3, 11,
+                   3, 9),
+                 nrow = 2, byrow = TRUE,
+                 dimnames = list(Antiguo = c("Baja", "Alta"),
+                                 Nuevo   = c("Baja", "Alta")))
+
+print(as.table(tabla2))
+
+test2 <- mcnemar.test(tabla2)
+print(test2)
+```
+
+Obteniendose un valor de $\chi^2 = 3,5$  y un p-valor de 0,06137 > 0,05 no logramos rechazar $H_0$. En conclusión, no existe evidencia estadística suficiente para afirmar que el nuevo protocolo de limpieza haya generado un efecto significativo en la calidad de limpieza en las habitaciones.
+
+Además, no es necesario realizar un análisis post-hoc, pues al no ser significativa, no corresponde buscar alguna diferencia local.
+
+
+### Pregunta 3
+
+Una agencia de marketing desea determinar si hay una diferencia significativa en la efectividad de tres estrategias publicitarias utilizadas para promocionar un nuevo producto. Para ello, se ha recopilado información de personas que fueron expuestas a las tres estrategias publicitarias, registrando si mostraron una aceptación (A) o rechazo (R) a cada una de ellas.
+¿Qué puede concluir la agencia de marketing sobre la efectividad de las estrategias publicitarias para promover el nuevo producto?
+Indicación: obtengan la muestra de 50 personas del archivo "EP04 Datos.csv", que se adjunta a esta tarea, usando la semilla 136.
+
+**Respuesta:**
+
+La prueba a realizar es la prueba Q de Cochran, ya que en base a lo que muestra el archivo y las características que describen el enunciado, donde se exponen las tres estrategias publicitarias distintas a la mismas 50 personas y se registra si aprueban o rechazan cada una de ellas, se cumple con que los datos son pareados.
+
+Con ello, las hipótesis a contrastar son:
+
+$H_0$: la proporción de personas que aprueban la estrategia publicitaria es la misma para todas las estrategias
+
+$H_a$: la proporción de personas que aprueban la estrategia publicitaria es distinta para al menos una de las estrategias
+
+La muestra se obtiene a partir del archivo como muestra el siguiente script:
+
+```{r}
+# Obtener la muestra con semilla 136
+
+set.seed(136)
+datos <- read.csv2("EP04 Datos.csv")
+indices <- sample(1:nrow(datos), size = 50)
+muestra <- datos[indices, ]
+
+# Imprimir muestra obtenida
+
+print(muestra, row.names = FALSE)
+
+```
+A partir de la muestra anterior, se transforma al formato largo que acepta la función y se realiza la prueba de Q de Cochran:
+
+```{r}
+# Transformar a formato largo usando reshape
+muestra_larga <- reshape(
+  muestra,
+  varying = c("estrategia_1", "estrategia_2", "estrategia_3"),
+  v.names = "respuesta",
+  timevar = "estrategia",
+  times = c("E1", "E2", "E3"),
+  direction = "long"
+)
+
+test3 <- cochran.qtest(respuesta ~ estrategia | id, data = muestra_larga)
+print(test3)
+```
+
+Como el $p = 0.007507 < \alpha = 0.05$ existe evidencia estadistica suficiente para rechazar la $H_0$. Por lo tanto se concluye que una de las estrategias tiene una proporción de efectividad distinta a las demas.
+
+Al evaluarse 3 estrategias el resultado solo indica que al menos una de las proporciones es distinta de las demas. Para resolver esto debemos realizar pruebas pareadas de McNemar entre cada par de estrategias y aplicando la corrección de Holm.
+
+```{r}
+
+# Obtener los p-valores brutos de McNemar para cada par
+p_12 <- mcnemar.test(table(muestra$estrategia_1, muestra$estrategia_2))$p.value
+p_13 <- mcnemar.test(table(muestra$estrategia_1, muestra$estrategia_3))$p.value
+p_23 <- mcnemar.test(table(muestra$estrategia_2, muestra$estrategia_3))$p.value
+
+# Crear vector con p-valores brutos
+p_brutos <- c("E1 vs E2" = p_12, 
+              "E1 vs E3" = p_13, 
+              "E2 vs E3" = p_23)
+
+# Aplicar corrección de Holm
+p_ajustados <- p.adjust(p_brutos, method = "holm")
+
+print(round(p_ajustados, 4))
+```
+
+Al aplicar la prueba de McNemar con la corrección de Holm para comparaciones múltiples con un nivel de significación de $\alpha = 0,05$:
+
+* Estrategia 1 vs Estrategia 2 ($p = 0.0436$): Existe una diferencia estadísticamente significativa, la estrategia 2 logra una mayor aceptación que la estrategia 1.
+
+* Estrategia 1 vs Estrategia 3 ($p = 0.0212$): Existe una diferencia estadísticamente significativa, la estrategia 3 logra una mayor aceptación que la estrategia 1.
+
+* Estrategia 2 vs Estrategia 3 ($p = 0.5708$): No existe evidencia estadística de una diferencia significativa entre la efectividad de las estategias 2 y 3.
+
+### Pregunta 4
+
+Durante un apocalipsis zombie, un grupo de 10 mujeres y 15 hombres sobrevivientes se encuentra buscando desesperadamente refugio y encuentran dos edificios abandonados que podrían servir: una escuela y un centro comercial. Algunas personas piensan que la escuela es más segura, mientras que otras consideran que el centro comercial es más seguro. Después de discutirlo entre todos, votan a mano alzada: 5 mujeres y 4 hombres levantan la mano por la escuela abandonada mientras que los otros optan por el centro comercial.
+¿Hay relación entre el sexo de la persona y el edificio abandonado que encuentra más seguro?
+
+**Respuesta:**
+
+Inicialmente, en el avance 1 se planteó lo siguiente:
+
+La prueba a usar es chi-cuadrado de homogeneidad, esto debido a que se busca determinar si existe relación entre el sexo de la persona y el edifico que eligen como refugio. Esta prueba permite comparar si dos poblaciones (hombres y mujeres) presentan las mismas proporciones en los diferentes niveles de la variable categórica (refugio).
+
+$H_0$: las mujeres y los hombres tienen las mismas preferencias al elegir refugio.
+
+$H_a$: las mujeres y los hombres tienen preferencias distintas al elegir refugio.
+
+Sin embargo, al calcular las frecuencias esperadas si hombres y mujeres prefieren el mismo refugio, se logró observar que la frecuencia esperada para mujeres que prefieren la escuela como refugio es menor a 5, lo cual descarta la prueba anterior. Por lo tanto, considerando que es una muestra pequeña, la prueba que corresponde realizar es la de Fisher. Las hipótesis corregidas son:
+
+$H_0$: el refugio que elige una persona no está asociado a su sexo.
+
+$H_a$: el refugio que elige una persona depende de su sexo.
+
+El siguiente script muestra la tabla de contigencia asociada a la prueba y las frecuencias esperadas:
+
+```{r}
+
+hombres <- c(4, 11)
+mujeres <- c(5, 5)
+tabla <- as.table(rbind(hombres, mujeres))
+dimnames(tabla) <- list(sexo = c("hombres", "mujeres"),
+                        refugio = c("escuela", "centro comercial"))
+sumas_filas <- apply(tabla, 1, sum)
+sumas_columnas <- apply(tabla, 2, sum)
+suma_total <- sum(tabla)
+esperadas <- outer(sumas_filas, sumas_columnas, "*") / suma_total
+esperadas <- round(esperadas, 1)
+dimnames(esperadas) <- list(sexo = c("hombres", "mujeres"),
+                            refugio = c("escuela", "centro comercial"))
+
+cat("Tabla de contingencia:\n")
+print(tabla)
+cat("\n\n")
+cat("Frecuencias esperadas:\n")
+print(esperadas)
+cat("Frecuencias esperadas bajo 5: ", sum(esperadas < 5), "\n")
+
+```
+
+Finalmente, luego del avance 2 se revisaron nuevamentente las preguntas una a una, y notamos una palabra clave dentro del contexto de esta pregunta la frase es: "Después de discutirlo entre todos, votan a mano alzada" la frase indica que puede que exista una dependencia entre las decisiones de las personas, pues el haberlo debatido puede influir en la decision de cada una. Esto viola el supuesto de independencia de las observaciones por lo que no se puede aplicar la prueba de Fisher.
+
+A pesar de lo anterior, y con fines puramentes demostrativos, se ejecutó la prueba de Fisher mediante el siguiente script para observar los resultados:
+
+```{r}
+
+test_fisher <- fisher.test(tabla)
+print(test_fisher)
+
+```
+
+La prueba arroja un valor $p = 0.3973$, mayor al nivel de significación $\alpha = 0,05$. Normalmente, esto significaría que no existe evidencia estadística suficiente para rechazar $H_0$. Sin embargo, dado que se violó el supuesto de independecia, el valor $p$ obtenido es inválido y no entrega ninguna información relevante sobre las hipótesis planteadas.
+
+Para cumplir con las condiciones de la prueba, el diseño del estudio se debería modificar de forma tal que el voto fuera completamente anónimo y secreto, sin discusiones previas entre los participantes.
+
+### Preguntas modificadas
+
+Se modificaron las respuestas de la segunda y cuarta pregunta. Durante la clase se insistió en que la segunda pregunta era la incógnita, puesto que el enunciado era ambiguo y existían distintas formas de interpretarlo, lo cual introdujo un sesgo al momento de analizarla. Posteriormente, para la entrega final se realizó un análisis más profundo, y con las observaciones del profesor durante la clase, se logró concluir que la segunda pregunta no era la incógnita. Con ello se decidió revisar nuevamente las otras preguntas y se observó el detalle indicado en la cuarta pregunta.
+
+A continuación se muestran las respuestas anteriores a las preguntas 2 y 4, tal como quedaron en el avance 2. En ellas se puede observar el razonamiento que nos llevó a concluir erróneamente que la pregunta 2 era la incógnita y, en consecuencia, descartar al resto de preguntas. Esto finalmente nos hizo a concluir utilizando el valor $p$ inválido obtenido en la respuesta a la pregunta 4.
+
+#### Respuesta 2 - antigua 
+
+La prueba que corresponde es McNemar, ya que se considera un mismo grupo de casos de 26 habitaciones evaluadas en momentos distintos, con dos métodos de limpieza. Será una prueba bilateral, ya que se interesa saber si el cambio significativo fue positivo o negativo.
+
+* Se cumple la condición de que se busca ver si se produce un cambio signficativo de las proporciones observadas, de acuerdo al método de limpieza.
+
+$H_0$: no se observó un efecto significativa respecto al método de limpieza que se usó
+
+$H_a$: sí se observó un efecto significativa respecto al método de limpieza que se usó
+
+Sin embargo, no se cumple la condición de que la variable sea dicotómica, ya que se trata de un rango de calidad de limpieza (calidad baja o alta). Además se logró observar un sesgo en la pregunta, puesto que se aplican los protocolos de forma alternada sin orden fijo y no se especifica el estado en que están las habitaciones antes de que se aplique cada método de limpieza. Se debería modificar la prueba para que todas los métodos de limpieza se ejecuten a partir del mismo contexto.
+
+#### Respuesta 4 - antigua 
+
+Inicialmente, en el avance 1 se planteó lo siguiente: La prueba a usar es chi-cuadrado de homogeneidad, esto debido a que se busca determinar si existe relación entre el sexo de la persona y el edifico que eligen como refugio. Esta prueba permite comparar si dos poblaciones (hombres y mujeres) presentan las mismas proporciones en los diferentes niveles de la variable categórica (refugio).
+
+$H_0$: las mujeres y los hombres tienen las mismas preferencias al elegir refugio.
+
+$H_a$: las mujeres y los hombres tienen preferencias distintas al elegir refugio.
+
+Sin embargo, al calcular las frecuencias esperadas si hombres y mujeres prefieren el mismo refugio, mediante el siguiente script, se logró observar que la frecuencia esperada para mujeres que prefieren la escuela como refugio es menor a 5, lo cual descarta la prueba anterior. Por lo tanto, considerando que es una muestra pequeña, la prueba acertada es la de Fisher. Las hipótesis correctas son:
+
+$H_0$: el refugio que elige una persona no está asociado a su sexo.
+
+$H_a$: el refugio que elige una persona depende de su sexo.
+
+
+```{r}
+
+hombres <- c(4, 11)
+mujeres <- c(5, 5)
+tabla <- as.table(rbind(hombres, mujeres))
+dimnames(tabla) <- list(sexo = c("hombres", "mujeres"),
+                        refugio = c("escuela", "centro comercial"))
+sumas_filas <- apply(tabla, 1, sum)
+sumas_columnas <- apply(tabla, 2, sum)
+suma_total <- sum(tabla)
+esperadas <- outer(sumas_filas, sumas_columnas, "*") / suma_total
+esperadas <- round(esperadas, 1)
+dimnames(esperadas) <- list(sexo = c("hombres", "mujeres"),
+                            refugio = c("escuela", "centro comercial"))
+
+cat("Tabla de contingencia:\n")
+print(tabla)
+cat("\n\n")
+cat("Frecuencias esperadas:\n")
+print(esperadas)
+cat("Frecuencias esperadas bajo 5: ", sum(esperadas < 5), "\n")
+
+test_fisher <- fisher.test(tabla)
+print(test_fisher)
+
+```
+
+El valor p = 0.3973 es mayor al alfa de 0.05, por lo que no existe evidencia suficiente para rechazar la hipótesis nula. El odds ratio fue de 0.379. Por lo tanto, se concluye que el refugio que prefiere la persona no está relacionado con su sexo.
